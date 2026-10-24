@@ -139,8 +139,15 @@ fn sim(args: &[String]) {
             let n: u32 = arg(args, "--futures").unwrap_or(advisor::INSTRUMENT_FUTURES);
             // --halving: the potions' futures by successive halving (the same number on average)
             let halving = args.iter().any(|a| a == "--halving").then_some(true);
+            // the player inside the potions' futures: outcomes it tries per choice (2), how hard it steers toward
+            // what the instruments need (0.3), and the options played to the end (each card on its best tanks, then
+            // the next best up to --top, 4)
+            let la = advisor::LOOK_AHEAD;
+            let inner_samples = arg(args, "--inner-samples").or(la.inner_samples);
+            let steer = arg(args, "--steer").or(la.steer);
+            let top = arg(args, "--top").unwrap_or(la.top);
             (
-                Chooser::Plan(LookAhead { playouts: n, halving, ..advisor::LOOK_AHEAD }),
+                Chooser::Plan(LookAhead { playouts: n, halving, inner_samples, steer, top, ..la }),
                 Picker::Board { playouts: n, rollout: Policy { samples: 4, horizon: 0, roll_samples: None, steer: None, value: Some(true) }, goal: Goal::Target, refresh_playouts: n },
             )
         }
