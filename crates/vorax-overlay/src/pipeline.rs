@@ -18,7 +18,10 @@ pub type TextReader<'a> = Option<&'a mut dyn FnMut(&Img) -> String>;
 /// luck in the Solver's own playouts. On the same 3,000 seeds with the full Solver (Oct 24, 2026): the linear board
 /// value at 1024 futures reached 840k in 81.5% of games, the trained trees at 256 in 79.2% and at 512 in 81.0%;
 /// the linear one is about five times faster to evaluate, so 1024 of its futures take less time than 256 with the
-/// trees (the hardest recorded board: about 0.2 s on 12 threads).
+/// trees (the hardest recorded board: about 0.2 s on 12 threads). The player inside the futures averaging 4
+/// outcomes per choice instead of 2 did as well at 720 futures (81.6% against 81.5%, Oct 25, 2026), but takes about
+/// 40% longer per advice (futures × outcomes is the work); 1 outcome at 1400 futures, about 25% quicker, did worse
+/// (80.9% against 81.9% of 1,800 games).
 pub const FUTURES: u32 = 1024;
 
 pub enum Outcome {

@@ -213,8 +213,9 @@ pub enum Prepared {
     Work { work: Work, x: ScreenState, unknown: Vec<String>, t0: Instant },
 }
 
-/// The advice that needs no futures (a protocol, a Xenopanacea or Holy Water rite), or the futures to play for it.
-pub fn prepare(x: &ScreenState, futures: Option<u32>) -> Prepared {
+/// The advice that needs no futures (a protocol, a Xenopanacea or Holy Water rite), or the futures to play for it;
+/// the potions' as `la` says, with `futures` per option when given.
+pub fn prepare(x: &ScreenState, futures: Option<u32>, la: LookAhead) -> Prepared {
     let t0 = Instant::now();
     let mut unknown = Vec::new();
     // Surgical Protocols change the endgame battle, not Ultimate Activity
@@ -242,8 +243,8 @@ pub fn prepare(x: &ScreenState, futures: Option<u32>) -> Prepared {
     }
     let s = to_state(x, &mut unknown);
     let work = if s.phase == Phase::PotionSelect {
-        let n = futures.unwrap_or(LOOK_AHEAD.playouts);
-        Work::Potion { s, seed: SEED, la: LookAhead { playouts: n, ..LOOK_AHEAD }, opts: shortlist(&s, SEED, &LOOK_AHEAD), futures: n }
+        let n = futures.unwrap_or(la.playouts);
+        Work::Potion { s, seed: SEED, la: LookAhead { playouts: n, ..la }, opts: shortlist(&s, SEED, &la), futures: n }
     } else {
         let mut choices: Vec<Pick> = (0..s.hand.len()).map(Pick::Card).collect();
         if can_refresh(&s) {
@@ -372,17 +373,18 @@ pub fn conclude(work: &Work, x: &ScreenState, unknown: Vec<String>, t0: Instant,
 
 /// The Solver's advice, with every future played (spread over every core when `par`).
 pub fn advise_plan(x: &ScreenState, futures: Option<u32>, par: bool) -> Advice {
-    advise_halved(x, futures, false, par)
+    advise_with(x, futures, LOOK_AHEAD, par)
 }
 
-/// `advise_plan`, the potions' futures spread by successive halving when `halving` (`halved_futures`): the same
-/// futures on average, most of them on the close calls between the best options.
-pub fn advise_halved(x: &ScreenState, futures: Option<u32>, halving: bool, par: bool) -> Advice {
-    match prepare(x, futures) {
+/// `advise_plan`, the potions' futures played as `la` says: the outcomes the player inside them averages per
+/// choice, and successive halving (`halved_futures`: the same futures on average, most of them on the close calls
+/// between the best options).
+pub fn advise_with(x: &ScreenState, futures: Option<u32>, la: LookAhead, par: bool) -> Advice {
+    match prepare(x, futures, la) {
         Prepared::Done(a) => a,
         Prepared::Work { work, x, unknown, t0 } => {
             let tallies = match &work {
-                Work::Potion { s, seed, la, opts, .. } if halving => {
+                Work::Potion { s, seed, la, opts, .. } if la.halving.unwrap_or(false) => {
                     let o: Vec<Opt> = opts.iter().map(|c| c.0).collect();
                     halved_futures(s, *seed, la, &o, par)
                 }
@@ -401,7 +403,7 @@ pub fn advise(x: &ScreenState, samples: u32, plan: bool, par: bool) -> Advice {
     }
     let t0 = Instant::now();
     if x.hand.iter().any(|n| is_always_take(n)) {
-        if let Prepared::Done(a) = prepare(x, None) {
+        if let Prepared::Done(a) = prepare(x, None, LOOK_AHEAD) {
             return a;
         }
     }

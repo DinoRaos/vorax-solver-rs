@@ -1,7 +1,8 @@
 //! vorax: the Rust Vorax advisor and simulator from the command line. Read-only: it prints advice, it never
 //! touches the game.
 //!
-//!   vorax advise [screen.json] [--futures N] [--quick] [--single]   advice for a screen (stdin when no file)
+//!   vorax advise [screen.json] [--futures N] [--inner-samples N] [--quick] [--single]   advice for a screen (stdin
+//!                                                                   when no file; as the overlay: --futures 1024)
 //!   vorax bench [fixtures-dir]                                      advice timings against the TypeScript's
 //!   vorax sim [--games N] [--seed0 S] [--policy value|steer|solver] whole games, score stats
 //!   vorax read <screenshot.png> [--advise]                          read a screenshot of the game (and advise on it)
@@ -9,7 +10,7 @@
 //!   vorax train [--games N] [--check M] [--seed0 S] [--eps E] --out model.json   fit a board value on simulated games
 //!   vorax train [--games N] [--seed0 S] [--eps E] --rows boards.bin  the games' boards as raw rows, for decision trees
 //!   vorax gate champion.txt challenger.txt                          a new board value against the one in use
-//!   vorax sim --policy solver [--futures N] [--halving] --against champion.txt [--games MAX] [--p1 0.55]
+//!   vorax sim --policy solver [--futures N] [--inner-samples N] [--halving] --against champion.txt [--games MAX] [--p1 0.55]
 //!       a sequential test on the champion's seeds: stops as soon as the challenger is clearly better or not
 //! Data: what the build embedded (data/). --model <model.json|none> on any command uses another board value
 //! (none: boards judged by their score); for train, it's the board value the training games are played by.
@@ -58,7 +59,7 @@ fn main() {
             _ => fail("usage: vorax gate champion.txt challenger.txt"),
         },
         _ => {
-            eprintln!("usage: vorax advise [screen.json] [--futures N] [--quick] [--single] | bench [fixtures] | sim [--games N] [--seed0 S] [--policy value|steer|solver|oracle] [--futures N] [--scores out.txt] | info | train [--games N] --out model.json | gate a.txt b.txt   (--threads N, --model m.json|none on any)");
+            eprintln!("usage: vorax advise [screen.json] [--futures N] [--inner-samples N] [--quick] [--single] | bench [fixtures] [--futures N] [--inner-samples N] | sim [--games N] [--seed0 S] [--policy value|steer|solver|oracle] [--futures N] [--inner-samples N] [--scores out.txt] | info | train [--games N] --out model.json | gate a.txt b.txt   (--threads N, --model m.json|none on any)");
             std::process::exit(if cmd == "help" || cmd == "--help" { 0 } else { 2 });
         }
     }
@@ -87,9 +88,15 @@ fn advise(args: &[String]) {
     let advice = if args.iter().any(|a| a == "--quick") {
         advisor::advise(&screen, arg(args, "--samples").unwrap_or(16), false, par)
     } else {
-        advisor::advise_plan(&screen, arg(args, "--futures"), par)
+        advisor::advise_with(&screen, arg(args, "--futures"), look(args), par)
     };
     println!("{}", serde_json::to_string_pretty(&advice).unwrap());
+}
+
+/// The Solver's potion look-ahead, with --inner-samples N (2, as the overlay) for the player inside its futures.
+fn look(args: &[String]) -> LookAhead {
+    let la = advisor::LOOK_AHEAD;
+    LookAhead { inner_samples: arg(args, "--inner-samples").or(la.inner_samples), ..la }
 }
 
 fn fail(msg: &str) -> ! {
@@ -111,7 +118,7 @@ fn bench(args: &[String]) {
             let mut best = f64::INFINITY;
             for _ in 0..reps {
                 let t = Instant::now();
-                std::hint::black_box(advisor::advise_plan(&screen, arg(args, "--futures"), par));
+                std::hint::black_box(advisor::advise_with(&screen, arg(args, "--futures"), look(args), par));
                 best = best.min(t.elapsed().as_secs_f64() * 1000.0);
             }
             best
