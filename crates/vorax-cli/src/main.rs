@@ -140,8 +140,8 @@ fn sim(args: &[String]) {
             // --halving: the potions' futures by successive halving (the same number on average)
             let halving = args.iter().any(|a| a == "--halving").then_some(true);
             // the player inside the potions' futures: outcomes it tries per choice (2), how hard it steers toward
-            // what the instruments need (0.3), and the options played to the end (each card on its best tanks, then
-            // the next best up to --top, 4)
+            // what the instruments need (0.3; unused while the board value judges its boards, as in the Solver), and
+            // the options played to the end (each card on its best tanks, then the next best up to --top, 4)
             let la = advisor::LOOK_AHEAD;
             let inner_samples = arg(args, "--inner-samples").or(la.inner_samples);
             let steer = arg(args, "--steer").or(la.steer);

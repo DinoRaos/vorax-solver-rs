@@ -390,6 +390,12 @@ pub fn duel(champion: &str, chooser: &Chooser, picker: &Picker, max_games: u32, 
             verdict = "not better";
             break;
         }
+        // every game so far ended exactly as the champion's: the setting changes nothing (steer, with the board
+        // value on, isn't used), and no number of games would tip the evidence
+        if played.len() >= 240 && played.iter().all(|(seed, score)| champ[seed] == *score) {
+            verdict = "plays exactly like the champion (every game the same)";
+            break;
+        }
     }
     eprintln!();
     let n = played.len();
