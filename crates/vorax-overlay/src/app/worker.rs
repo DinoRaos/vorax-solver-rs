@@ -251,6 +251,11 @@ fn read(capturer: &Capturer, ocr: Option<&Ocr>, pipe: &mut Pipeline, trigger: Op
                 advice.ms,
                 serde_json::to_string(&reading.state).unwrap_or_default()
             ));
+            // cards not made out for sure (a card the data doesn't know is left out of the hand, unadvised): in the log,
+            // so a missing card shows up
+            for (k, f) in reading.fields.iter().filter(|(k, f)| k.starts_with("hand") && !f.sure) {
+                note(&format!("  {k} not sure: {} ({:.2} against {:.2})", f.guess.as_deref().unwrap_or("?"), f.score.unwrap_or(0.0), f.second.unwrap_or(0.0)));
+            }
             let (w, h) = vorax_scan::window::windowed_game(&frame).map_or((frame.width, frame.height), |a| (a.w as usize, a.h as usize));
             send(ToUi::Show(plan, w, h));
         }
