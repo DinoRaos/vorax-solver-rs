@@ -47,7 +47,7 @@ pub fn run(opts: Options, tx: Sender<ToUi>, waker: Waker, rx: Receiver<ToWorker>
             return;
         }
     };
-    let ocr = if opts.ocr {
+    let ocr: Option<Ocr> = if opts.ocr {
         match Ocr::new() {
             Ok(o) => {
                 note(&format!("card titles read with Windows OCR ({})", o.language));
@@ -61,6 +61,7 @@ pub fn run(opts: Options, tx: Sender<ToUi>, waker: Waker, rx: Receiver<ToWorker>
     } else {
         None
     };
+    send(ToUi::OcrLanguage(ocr.as_ref().map(|o| o.language.clone())));
     if let Some(dir) = &opts.frames {
         note(&format!("saving every picture read to {}", dir.display()));
     }

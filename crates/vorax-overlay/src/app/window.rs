@@ -31,6 +31,8 @@ pub enum ToUi {
     Quit,
     /// whether the game writes its moves to the log, which the overlay needs to read boards by itself
     GameLog(GameLog),
+    /// the language card titles are read in (None: no text reader, the pictures decide)
+    OcrLanguage(Option<String>),
     /// a newer release on GitHub (the check at start)
     Update(Release),
     /// the update's download, 0-1
@@ -80,6 +82,7 @@ const MENU_SHELLEY: u32 = 20;
 /// the marks' colours are MENU_ACCENT + their index in draw::ACCENTS
 const MENU_ACCENT: u32 = 40;
 const MENU_LATER: u32 = 16;
+const MENU_OCR_HELP: u32 = 15;
 const MENU_LOG_HELP: u32 = 17;
 /// the update's "what's new" card, installing it, its page on GitHub
 const MENU_UPDATE: u32 = 60;
@@ -102,6 +105,8 @@ struct State {
     /// the game's log, once the worker has looked; whether its help card has shown by itself this run
     game_log: Option<GameLog>,
     log_help_shown: bool,
+    /// the text reader's language, once the worker has one
+    ocr: Option<Option<String>>,
     /// to send itself what the update's download thread finds
     to_self: Sender<ToUi>,
     /// a newer release, and how far its download is
@@ -158,7 +163,7 @@ pub fn create(fonts: Fonts, rx: Receiver<ToUi>, to_self: Sender<ToUi>, tx: Sende
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
         SetTimer(hwnd, TIMER_FOLLOW, 250, None);
         STATE.with(|s| {
-            *s.borrow_mut() = Some(State { hwnd, fonts: Rc::new(fonts), rx, tx, plan: None, busy: false, frame: (0, 0), settings, placed: None, visible: false, game_log: None, log_help_shown: false, to_self, update: None, updating: None, args });
+            *s.borrow_mut() = Some(State { hwnd, fonts: Rc::new(fonts), rx, tx, plan: None, busy: false, frame: (0, 0), settings, placed: None, visible: false, game_log: None, log_help_shown: false, ocr: None, to_self, update: None, updating: None, args });
         });
         Ok(Waker(Hwnd::of(hwnd)))
     }
@@ -210,6 +215,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                             let _ = DestroyWindow(s.hwnd);
                             return;
                         },
+                        ToUi::OcrLanguage(l) => s.ocr = Some(l),
                         ToUi::GameLog(g) => {
                             s.game_log = Some(g);
                             // the steps by the tray, once a run, the first time the log turns out off
@@ -348,6 +354,14 @@ fn tray_menu(hwnd: HWND) {
             Some(GameLog::Checking) => rows.push(Row::Text("Game log: checking…".into())),
             Some(GameLog::NoGame) | None => rows.push(Row::Text("Game log: waiting for the game".into())),
         }
+        // the game's card names are English: another language's text reader "corrects" words of them
+        if let Some(l) = s.ocr.as_ref().filter(|l| !l.as_deref().is_some_and(|l| l.starts_with("en"))) {
+            rows.push(Row::Warn(match l {
+                Some(l) => format!("Card names read with the {l} text reader"),
+                None => "No Windows text reader: cards read by their pictures".into(),
+            }));
+            rows.push(Row::Action { id: MENU_OCR_HELP, label: "Add English text recognition".into(), shortcut: "reads better".into() });
+        }
         rows.push(Row::Separator);
         rows.push(Row::Switch { id: MENU_TOGGLE, label: "Show overlay".into(), on: s.settings.shown });
         rows.push(Row::Action { id: MENU_SNAP, label: "Read the board now".into(), shortcut: "Ctrl+Alt+X".into() });
@@ -474,6 +488,29 @@ unsafe fn command(hwnd: HWND, id: u32) {
             with_state(|s| s.tx.send(ToWorker::Snap).ok());
         }
         MENU_LATER => {}
+        MENU_OCR_HELP => {
+            with_state(|s| {
+                let rows = vec![
+                    Row::Header { title: "English text recognition".into(), status: "Card names are read more reliably".into() },
+                    Row::Text("The game's card names are English: Windows".into()),
+                    Row::Text("reads them best with its English text".into()),
+                    Row::Text("recognition. Windows Settings → Time &".into()),
+                    Row::Text("language → Language & region → Add a".into()),
+                    Row::Text("language → English (United States).".into()),
+                    Row::Text("".into()),
+                    Row::Text("Or, in PowerShell as administrator:".into()),
+                    Row::Text("Add-WindowsCapability -Online -Name".into()),
+                    Row::Text("  Language.OCR~~~en-US~0.0.1.0".into()),
+                    Row::Text("Never paste a command into PowerShell you".into()),
+                    Row::Text("don't understand. This one only adds Windows'".into()),
+                    Row::Text("own English text recognition.".into()),
+                    Row::Text("".into()),
+                    Row::Text("Then start the overlay again.".into()),
+                    Row::Buttons { primary: (MENU_LATER, "OK".into()), secondary: None },
+                ];
+                super::menu::open(s.hwnd, rows, s.fonts.clone());
+            });
+        }
         MENU_LOG_HELP => {
             with_state(|s| log_card(s, false));
         }
