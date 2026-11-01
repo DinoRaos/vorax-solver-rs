@@ -40,6 +40,8 @@ pub struct Pipeline {
     pub shelley: i32,
     /// instrument rerolls left, as last read on an instrument offer this game (a potion board doesn't show them)
     instrument_refreshes: Option<i32>,
+    /// potion rerolls left, as last read for sure on a potion board this game
+    potion_refreshes: Option<i32>,
     /// the last board advised on, with the size of its picture, for advising again when a setting changes (and
     /// for its round, when the next board's can't be read)
     last: Option<(Reading, usize, usize)>,
@@ -63,6 +65,20 @@ fn resumes(before: Option<i32>, now: Option<i32>) -> bool {
     }
 }
 
+/// Potion rerolls for the advice: the count read when it's sure (and remembered), else the last sure count this
+/// game, else what a game starts with. Until v0.2.3 a count the reader couldn't make out was taken for 0: on at
+/// least one potion board in seven (157 of 1,065 in the logs of Oct 24 - Nov 1, 2026) the Solver then never
+/// weighed a reroll, and with the count right 60 of those 157 got other advice, 47 of them a reroll.
+fn potion_rerolls(read: Option<i32>, sure: bool, last: &mut Option<i32>) -> i32 {
+    match read {
+        Some(n) if sure => {
+            *last = Some(n);
+            n
+        }
+        _ => last.unwrap_or(vorax::data().default_settings.potion_refreshes),
+    }
+}
+
 /// Instrument rerolls a game starts with, by Intern Shelley level (src/data/shelley.ts).
 pub fn shelley_rerolls(level: i32) -> i32 {
     [0, 1, 1, 2, 2, 2].get((level - 1).clamp(0, 5) as usize).copied().unwrap_or(0)
@@ -70,19 +86,24 @@ pub fn shelley_rerolls(level: i32) -> i32 {
 
 impl Pipeline {
     pub fn new(shelley: i32) -> Pipeline {
-        Pipeline { tracker: InstrumentTracker::default(), shelley, instrument_refreshes: None, last: None, protocols: false, resumed: false }
+        Pipeline { tracker: InstrumentTracker::default(), shelley, instrument_refreshes: None, potion_refreshes: None, last: None, protocols: false, resumed: false }
     }
 
-    /// The board's instrument rerolls: as read on an instrument offer, else carried from the last one this game,
-    /// else what the Shelley level starts a game with. (Upstream counts them as 0 on a potion board.)
+    /// The board's rerolls. Instrument rerolls: as read on an instrument offer, else carried from the last one this
+    /// game, else what the Shelley level starts a game with (upstream counts them as 0 on a potion board). Potion
+    /// rerolls: `potion_rerolls`.
     fn fill_rerolls(&mut self, reading: &mut Reading) {
+        let sure = reading.fields.get("refreshes").is_some_and(|f| f.sure);
         match reading.state.phase {
             vorax::advisor::ScreenPhase::Instrument => {
-                if reading.fields.get("refreshes").is_some_and(|f| f.sure) {
+                if sure {
                     self.instrument_refreshes = reading.state.instrument_refreshes;
                 }
             }
             _ => {
+                if reading.state.phase == vorax::advisor::ScreenPhase::Potion {
+                    reading.state.potion_refreshes = Some(potion_rerolls(reading.state.potion_refreshes, sure, &mut self.potion_refreshes));
+                }
                 if reading.state.instrument_refreshes.is_none() {
                     reading.state.instrument_refreshes = Some(self.instrument_refreshes.unwrap_or(shelley_rerolls(self.shelley)));
                 }
@@ -135,6 +156,7 @@ impl Pipeline {
         let trigger = if self.resumed { None } else { trigger };
         if trigger == Some("screen") {
             self.instrument_refreshes = None;
+            self.potion_refreshes = None;
             self.protocols = false;
         }
         // a new game opens with "screen" and an instrument offer: cards in hand
@@ -207,7 +229,21 @@ pub fn encode_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> Result
 
 #[cfg(test)]
 mod tests {
-    use super::resumes;
+    use super::{potion_rerolls, resumes};
+
+    #[test]
+    fn a_reroll_count_not_read_for_sure_isnt_zero() {
+        let mut last = None;
+        // before any sure read: what a game starts with
+        assert_eq!(potion_rerolls(Some(0), false, &mut last), 3);
+        assert_eq!(potion_rerolls(Some(2), true, &mut last), 2);
+        // unreadable later (read as 0): the last sure count stands
+        assert_eq!(potion_rerolls(Some(0), false, &mut last), 2);
+        assert_eq!(potion_rerolls(None, false, &mut last), 2);
+        // a sure 0 is 0
+        assert_eq!(potion_rerolls(Some(0), true, &mut last), 0);
+        assert_eq!(potion_rerolls(Some(0), false, &mut last), 0);
+    }
 
     #[test]
     fn the_screen_opened_again_mid_game_goes_on() {
