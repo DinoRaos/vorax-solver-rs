@@ -283,3 +283,23 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
     }
     Reading { state, fields, problems, hand_ranks: Some((0..pos.len()).map(|j| pics.get(&j).map(|p| p.ranks.clone()).unwrap_or_default()).collect()), hand_pending: None, ..reading }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::by_text;
+    use crate::data::scan_data;
+
+    fn named(text: &str) -> Option<String> {
+        by_text(scan_data(), "potion", text).map(|r| r[0].0.clone())
+    }
+
+    #[test]
+    fn a_card_without_its_title_is_known_by_its_text() {
+        // as the text reader read them off real boards (Nov 1, 2026): a selected card's title lost in its glow
+        assert_eq!(named("Solution\nSelect 1 group(s) o\nmonsters and +30\nSe\nmot").as_deref(), Some("Leptomeningeal Solution"));
+        assert_eq!(named("d\nThe l'!ate\nof All FAgitoes awak\nm").as_deref(), Some("The Holiest Water"));
+        // two cards whose visible lines are the same: no guess
+        assert_eq!(named("tiot\nIS ofl\nSpinal Solution -A\nAdd 1 group(s) o"), None);
+        assert_eq!(named(""), None);
+    }
+}
