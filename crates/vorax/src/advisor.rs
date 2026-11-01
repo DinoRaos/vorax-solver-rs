@@ -131,7 +131,7 @@ pub fn is_xenopanacea(name: &str) -> bool {
 }
 
 /// A Supreme potion the simulator can't play out, always the advice when offered: a Xenopanacea (its card prints
-/// only flavour text) or a Holy Water rite ("… Holy Water: …", whose effect is another card later; Purest Holy
+/// only flavour text) or a Holy Water rite ("… Holy Water: …", whose effect is another card later; The Holiest
 /// Water, with no colon, is simulated).
 pub fn is_always_take(name: &str) -> bool {
     is_xenopanacea(name) || name.to_lowercase().contains("holy water:")
