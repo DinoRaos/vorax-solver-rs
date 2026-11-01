@@ -88,10 +88,33 @@ fn alnum(t: &str) -> Vec<char> {
     t.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect()
 }
 
+/// A character's weight: digits tell cards apart ("+30" against "+31"), so they count, and cost, three letters.
+fn weight(c: char) -> f64 {
+    if c.is_ascii_digit() {
+        3.0
+    } else {
+        1.0
+    }
+}
+
+/// How well a whole line read fits somewhere inside a card's text: its weight, less two per weighted mistake. The
+/// line is all there is of it on screen (cards in hand overlap, so a line is its start), so all of it must fit.
+fn line_fit(p: &[char], t: &[char]) -> f64 {
+    let mut prev = vec![0.0; t.len() + 1];
+    for &a in p {
+        let mut row = vec![prev[0] + weight(a); t.len() + 1];
+        for (j, &b) in t.iter().enumerate() {
+            let sub = if a == b { 0.0 } else { weight(a).max(weight(b)) };
+            row[j + 1] = (prev[j + 1] + weight(a)).min(row[j] + weight(b)).min(prev[j] + sub);
+        }
+        prev = row;
+    }
+    (p.iter().map(|&c| weight(c)).sum::<f64>() - 2.0 * prev.iter().cloned().fold(f64::INFINITY, f64::min)).max(0.0)
+}
+
 /// A card known by its text where its title can't be read (selected and glowing, a long name over two lines, a
-/// red ULT card): each line read (cards in hand overlap, so the lines' starts) is matched inside each card's text,
-/// its letters matched less two per mistake. Lines many cards share score alike; the ones that tell them apart
-/// decide. The ranking, when one card clearly leads.
+/// red ULT card): each line read is fitted inside each card's text (`line_fit`). Lines many cards share score
+/// alike; the ones that tell them apart decide. The ranking, when one card clearly leads.
 fn by_text(data: &ScanData, phase: &str, text: &str) -> Option<Vec<(String, f64)>> {
     let texts = match phase {
         "potion" => &data.card_texts.potion,
@@ -99,15 +122,14 @@ fn by_text(data: &ScanData, phase: &str, text: &str) -> Option<Vec<(String, f64)
         _ => return None,
     };
     let lines: Vec<Vec<char>> = text.lines().map(alnum).filter(|l| l.len() >= 4).collect();
-    if lines.is_empty() {
+    if lines.is_empty() || texts.is_empty() {
         return None;
     }
     let mut r: Vec<(String, f64)> = texts
         .iter()
         .map(|(name, t)| {
             let t = alnum(t);
-            let fit: f64 = lines.iter().map(|l| prefix_costs(l, &t).iter().enumerate().skip(4).map(|(i, &c)| i as f64 - 2.0 * c as f64).fold(0.0, f64::max)).sum();
-            (name.clone(), fit)
+            (name.clone(), lines.iter().map(|l| line_fit(l, &t)).sum())
         })
         .collect();
     r.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
@@ -115,7 +137,7 @@ fn by_text(data: &ScanData, phase: &str, text: &str) -> Option<Vec<(String, f64)
 }
 
 /// How much text must fit one card, and by how much more than the next, to name it by its text.
-const TEXT_MIN: f64 = 14.0;
+const TEXT_MIN: f64 = 10.0;
 const TEXT_GAP: f64 = 6.0;
 
 fn names_for<'a>(data: &'a ScanData, phase: &str) -> &'a [String] {
