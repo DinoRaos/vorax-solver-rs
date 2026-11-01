@@ -83,6 +83,41 @@ pub fn title_crop(img: &Img, c: &CardPos, k: f64) -> Img {
     out
 }
 
+/// Lower-case letters and digits ("+30" counts: it tells cards apart).
+fn alnum(t: &str) -> Vec<char> {
+    t.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect()
+}
+
+/// A card known by its text where its title can't be read (selected and glowing, a long name over two lines, a
+/// red ULT card): each line read (cards in hand overlap, so the lines' starts) is matched inside each card's text,
+/// its letters matched less two per mistake. Lines many cards share score alike; the ones that tell them apart
+/// decide. The ranking, when one card clearly leads.
+fn by_text(data: &ScanData, phase: &str, text: &str) -> Option<Vec<(String, f64)>> {
+    let texts = match phase {
+        "potion" => &data.card_texts.potion,
+        "instrument" => &data.card_texts.instrument,
+        _ => return None,
+    };
+    let lines: Vec<Vec<char>> = text.lines().map(alnum).filter(|l| l.len() >= 4).collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let mut r: Vec<(String, f64)> = texts
+        .iter()
+        .map(|(name, t)| {
+            let t = alnum(t);
+            let fit: f64 = lines.iter().map(|l| prefix_costs(l, &t).iter().enumerate().skip(4).map(|(i, &c)| i as f64 - 2.0 * c as f64).fold(0.0, f64::max)).sum();
+            (name.clone(), fit)
+        })
+        .collect();
+    r.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    (r[0].1 >= TEXT_MIN && r[0].1 - r.get(1).map_or(0.0, |x| x.1) >= TEXT_GAP).then_some(r)
+}
+
+/// How much text must fit one card, and by how much more than the next, to name it by its text.
+const TEXT_MIN: f64 = 14.0;
+const TEXT_GAP: f64 = 6.0;
+
 fn names_for<'a>(data: &'a ScanData, phase: &str) -> &'a [String] {
     match phase {
         "potion" => &data.names.potion,
@@ -152,6 +187,8 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
         }
     }
     let (phase, slots, _) = best.unwrap();
+    // a title not made out: the card by the rest of its text
+    let slots: Vec<Vec<(String, f64)>> = slots.into_iter().zip(&texts).map(|(r, t)| if settled(&r) { r } else { by_text(data, phase, t).unwrap_or(r) }).collect();
     let pos = l.hand_at(size);
 
     let need: Vec<usize> = slots.iter().enumerate().filter(|(_, r)| !settled(r)).map(|(j, _)| j).collect();

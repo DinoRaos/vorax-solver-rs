@@ -1,5 +1,6 @@
 //! The reader's reference data (data/scan: data.json, learnedIcons.json, levels.json, and the names titles are
-//! matched against), as tli-vorax-simulator last published it. Embedded at build time.
+//! matched against), as tli-vorax-simulator last published it, and the cards' texts (cardTexts.json, read off the
+//! game's own hovered cards). Embedded at build time.
 
 use crate::pixels::{Art, ArtFeature};
 use base64::Engine;
@@ -15,6 +16,15 @@ struct Packed {
     texts: IndexMap<String, Vec<String>>,
     headers: IndexMap<String, Vec<Vec<f64>>>,
     instrument_icons: IndexMap<String, Vec<Vec<f64>>>,
+}
+
+/// Each card's whole text as the game prints it, by name: a card whose title can't be read is known by it.
+#[derive(Deserialize, Default)]
+pub struct CardTexts {
+    #[serde(default)]
+    pub potion: IndexMap<String, String>,
+    #[serde(default)]
+    pub instrument: IndexMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -38,13 +48,14 @@ pub struct ScanData {
     /// a normal capture's levels (levels.json)
     pub levels: Vec<f64>,
     pub names: Names,
+    pub card_texts: CardTexts,
 }
 
 /// Card text shapes are packed one signed byte per value, in steps of this.
 const TEXT_STEP: f64 = 0.002;
 
 impl ScanData {
-    pub fn parse(data: &str, learned: &str, levels: &str, names: &str) -> Result<ScanData, String> {
+    pub fn parse(data: &str, learned: &str, levels: &str, names: &str, card_texts: &str) -> Result<ScanData, String> {
         let p: Packed = serde_json::from_str(data).map_err(|e| format!("scan data.json: {e}"))?;
         let learned: IndexMap<String, Vec<Vec<f64>>> = serde_json::from_str(learned).map_err(|e| format!("learnedIcons.json: {e}"))?;
         let b64 = base64::engine::general_purpose::STANDARD;
@@ -69,6 +80,7 @@ impl ScanData {
             icons,
             levels: serde_json::from_str(levels).map_err(|e| format!("levels.json: {e}"))?,
             names: serde_json::from_str(names).map_err(|e| format!("names.json: {e}"))?,
+            card_texts: serde_json::from_str(card_texts).map_err(|e| format!("cardTexts.json: {e}"))?,
         })
     }
 
@@ -78,6 +90,7 @@ impl ScanData {
             include_str!("../../../data/scan/learnedIcons.json"),
             include_str!("../../../data/scan/levels.json"),
             include_str!("../../../data/scan/names.json"),
+            include_str!("../../../data/scan/cardTexts.json"),
         )
     }
 
