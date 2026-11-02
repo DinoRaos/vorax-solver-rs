@@ -192,6 +192,9 @@ pub fn run(opts: Options, tx: Sender<ToUi>, waker: Waker, rx: Receiver<ToWorker>
             } else if pipe.card_left_out() && left_out_looks < LEFT_OUT_LOOKS {
                 left_out_looks += 1;
                 relook_at = Some(Instant::now() + LEFT_OUT_RELOOK);
+            } else if pipe.card_left_out() && left_out_looks == LEFT_OUT_LOOKS {
+                left_out_looks += 1;
+                note(&format!("a card still not read after {LEFT_OUT_LOOKS} more looks: the advice says so"));
             }
         }
         std::thread::sleep(Duration::from_millis(50));

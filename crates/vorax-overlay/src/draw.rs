@@ -8,6 +8,9 @@ use vorax_scan::layout::{CardPos, Layout};
 use vorax_scan::pixels::Rect;
 use vorax_scan::reading::{Problem, Reading};
 
+/// The colour of what's said about a card not read for sure, apart from the marks' colours.
+const WARNING: (u8, u8, u8) = (255, 176, 32);
+
 /// A card face in reference pixels (layout.ts CARD_FACE).
 const CARD_W: f64 = 230.0;
 const CARD_H: f64 = 340.0;
@@ -31,6 +34,10 @@ pub struct Plan {
     pub button: Option<Rect>,
     /// the glass of each tank to target
     pub tanks: Vec<Rect>,
+    /// the cards not read for sure, outlined apart from the advice
+    pub doubts: Vec<(CardPos, f64, f64)>,
+    /// what that means for the advice, under the pill
+    pub warning: Option<String>,
 }
 
 impl Plan {
@@ -42,7 +49,27 @@ impl Plan {
         p.card = None;
         p.button = None;
         p.tanks.clear();
+        p.doubts.clear();
+        p.warning = None;
         p
+    }
+}
+
+/// The warning for cards not read for sure (hand positions from 0): `left_out` aren't in the advice at all, `unsure`
+/// are in it by a guess, with what they were read as.
+fn warning_for(left_out: &[usize], unsure: &[(usize, String)]) -> Option<String> {
+    let cards = |l: &[usize]| l.iter().map(|j| (j + 1).to_string()).collect::<Vec<_>>().join(" + ");
+    let missing = match left_out {
+        [] => None,
+        [_] => Some(format!("Card {} not read: the advice can't count it", cards(left_out))),
+        _ => Some(format!("Cards {} not read: the advice can't count them", cards(left_out))),
+    };
+    let guess = unsure.iter().map(|(j, n)| format!("Card {} may not be {n}", j + 1)).collect::<Vec<_>>().join(" · ");
+    match (missing, guess.is_empty()) {
+        (None, true) => None,
+        (Some(m), true) => Some(m),
+        (None, false) => Some(guess),
+        (Some(m), false) => Some(format!("{m} · {guess}")),
     }
 }
 
@@ -99,7 +126,23 @@ pub fn plan_for(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &La
         }
     }
     if screen.phase == ScreenPhase::Protocol {
-        plan = Plan::default();
+        return Plan::default();
+    }
+    let left_out: Vec<usize> = (0..size).filter(|j| !at.contains(j)).collect();
+    let sure = |j: usize| reading.fields.get(&format!("hand{j}")).is_some_and(|f| f.sure);
+    // without a text reader no picture alone is ever sure: then only the cards left out count
+    let unsure: Vec<(usize, String)> = if at.iter().any(|&j| sure(j)) {
+        at.iter().zip(&screen.hand).filter(|(&j, _)| !sure(j)).map(|(&j, n)| (j, n.clone())).collect()
+    } else {
+        vec![]
+    };
+    plan.doubts = left_out.iter().copied().chain(unsure.iter().map(|u| u.0)).filter_map(|j| pos.get(j)).map(|c| (*c, CARD_W * l.k, CARD_H * l.k)).collect();
+    plan.warning = warning_for(&left_out, &unsure);
+    // no card read at all: nothing the advice says rests on the offer
+    if at.is_empty() && !left_out.is_empty() {
+        (plan.pill, plan.card, plan.button) = (None, None, None);
+        plan.tanks.clear();
+        plan.warning = Some("No card read: no advice for this board".into());
     }
     plan
 }
@@ -247,10 +290,34 @@ pub fn render(plan: &Plan, w: u32, h: u32, fonts: &Fonts, accent: (u8, u8, u8)) 
             glow(&mut pm, &p, t, s, accent);
         }
     }
+    // a card not read for sure: a dashed outline, in the warning's colour
+    for (c, cw, ch) in &plan.doubts {
+        let t = Transform::from_rotate(c.angle.to_degrees() as f32).post_translate(c.cx as f32, c.cy as f32);
+        let (hw, hh) = (*cw as f32 / 2.0 + 2.0 * s, *ch as f32 / 2.0 + 2.0 * s);
+        if let Some(p) = rounded(-hw, -hh, 2.0 * hw, 2.0 * hh, 14.0 * s) {
+            let (r, g, b) = WARNING;
+            let dash = tiny_skia::StrokeDash::new(vec![14.0 * s, 9.0 * s], 0.0);
+            pm.stroke_path(&p, &paint(rgba(8, 6, 8, 0.7)), &Stroke { width: 6.0 * s, dash: dash.clone(), ..Default::default() }, t, None);
+            pm.stroke_path(&p, &paint(rgba(r, g, b, 1.0)), &Stroke { width: 3.0 * s, dash, ..Default::default() }, t, None);
+        }
+    }
     if let Some(b) = plan.button {
         if let Some(p) = rounded(b.x as f32, b.y as f32, b.w as f32, b.h as f32, 12.0 * s) {
             glow(&mut pm, &p, Transform::identity(), s, accent);
         }
+    }
+    if let Some(warning) = &plan.warning {
+        let px_size = 19.0 * s;
+        let (ph, padx) = (34.0 * s, 16.0 * s);
+        let pw = padx * 2.0 + measure(&fonts.regular, warning, px_size);
+        // under the pill's place, whether or not there's a move to show
+        let (px, py) = ((w as f32 - pw) / 2.0, (14.0 + 46.0 + 8.0) * s);
+        let (r, g, b) = WARNING;
+        if let Some(p) = rounded(px, py, pw, ph, ph / 2.0) {
+            pm.fill_path(&p, &paint(rgba(10, 8, 10, 0.92)), FillRule::Winding, Transform::identity(), None);
+            pm.stroke_path(&p, &paint(rgba(r, g, b, 0.75)), &Stroke { width: 1.8 * s, ..Default::default() }, Transform::identity(), None);
+        }
+        text(&mut pm, &fonts.regular, warning, px_size, px + padx, py + ph / 2.0 + px_size * 0.35, WARNING, 1.0);
     }
     // a tank to target: its glass tinted in the accent and outlined like the card, so it reads at a glance
     for g in &plan.tanks {
@@ -297,4 +364,18 @@ pub fn render(plan: &Plan, w: u32, h: u32, fonts: &Fonts, accent: (u8, u8, u8)) 
         }
     }
     pm
+}
+
+#[cfg(test)]
+mod tests {
+    use super::warning_for;
+
+    #[test]
+    fn cards_not_read_for_sure_are_said() {
+        assert_eq!(warning_for(&[], &[]), None);
+        assert_eq!(warning_for(&[2], &[]).as_deref(), Some("Card 3 not read: the advice can't count it"));
+        assert_eq!(warning_for(&[0, 2], &[]).as_deref(), Some("Cards 1 + 3 not read: the advice can't count them"));
+        assert_eq!(warning_for(&[], &[(1, "Xeno-Hormone".into())]).as_deref(), Some("Card 2 may not be Xeno-Hormone"));
+        assert_eq!(warning_for(&[0], &[(1, "Xeno-Hormone".into())]).as_deref(), Some("Card 1 not read: the advice can't count it · Card 2 may not be Xeno-Hormone"));
+    }
 }
