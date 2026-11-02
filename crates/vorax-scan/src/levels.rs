@@ -72,11 +72,19 @@ pub fn match_levels(img: &Img, reference: &[f64], areas: &[Rect]) -> Img {
 /// Just beyond what any normal capture measured (0.10).
 pub const OFF_NORMAL: f64 = 0.12;
 
-/// The frame with a normal capture's colours, how far off it was, and whether it was corrected.
-pub fn normal_colours(img: &Img, reference: &[f64], areas: &[Rect]) -> (Option<Img>, f64, bool) {
+/// The level the brightest 0.1% of a picture must reach, just under what any normal capture measured (190 in 299
+/// recorded boards). A picture dimmed by about a third measures close to the reference by `OFF_NORMAL`, as its shadows
+/// come to match, while its names and numbers have dropped under what's read as lit: at 0.7 brightness the round read
+/// the same on 22% of boards and the tanks' numbers on 62%.
+pub const DIM_TOP: usize = 185;
+
+/// The frame with a normal capture's colours, how far off it was, and whether it was corrected. `dim`: a dimmed picture
+/// counts as off too (not in upstream).
+pub fn normal_colours(img: &Img, reference: &[f64], areas: &[Rect], dim: bool) -> (Option<Img>, f64, bool) {
     let q = levels(img, areas);
     let off = q.iter().zip(reference).fold(f64::NEG_INFINITY, |m, (a, b)| m.max((a - b).abs()));
-    if off > OFF_NORMAL {
+    let top = q.iter().position(|&v| v >= 0.999).unwrap_or(255);
+    if off > OFF_NORMAL || (dim && top < DIM_TOP) {
         (Some(match_levels(img, reference, areas)), off, true)
     } else {
         (None, off, false)

@@ -92,7 +92,7 @@ fn quality(r: &Reading) -> f64 {
 /// game's interface scale; `upstream`: without this port's own fixes (tanks.rs's empty_glow).
 pub fn scan_with(captured: &Img, data: &ScanData, pictures: bool, hand_dy: Option<f64>, correct: bool, ui: f64, upstream: bool) -> Reading {
     let l0 = layout_at(captured.width, captured.height, ui);
-    let (corrected_img, off, corrected) = normal_colours(captured, &data.levels, &read_areas(&l0));
+    let (corrected_img, off, corrected) = normal_colours(captured, &data.levels, &read_areas(&l0), !upstream);
     let (corrected_img, corrected) = if correct { (corrected_img, corrected) } else { (None, false) };
     let img = corrected_img.as_ref().unwrap_or(captured);
     let dy = match hand_dy {
