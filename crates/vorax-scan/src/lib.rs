@@ -3,6 +3,7 @@
 
 pub mod cards;
 pub mod data;
+pub mod icons;
 pub mod instruments;
 pub mod layout;
 pub mod levels;

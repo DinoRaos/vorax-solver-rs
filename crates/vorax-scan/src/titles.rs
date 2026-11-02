@@ -4,6 +4,7 @@
 
 use crate::cards::read_at;
 use crate::data::ScanData;
+use crate::icons;
 use crate::layout::{card_face, layout_at, CardPos};
 use crate::pixels::{clamp_u8, patch, Img, Rect};
 use crate::reading::{FieldRead, Fields, Problem, Reading};
@@ -136,6 +137,16 @@ fn by_text(data: &ScanData, phase: &str, text: &str) -> Option<Vec<(String, f64)
     (r[0].1 >= TEXT_MIN && r[0].1 - r.get(1).map_or(0.0, |x| x.1) >= TEXT_GAP).then_some(r)
 }
 
+/// A card by the pieces of its title that were read (cards in hand overlap, art lies over names): each line read is
+/// fitted inside each name (`line_fit`). The ranking, when one name clearly leads, by the same measures as a whole
+/// title, so a word many names share ("Experiment") decides nothing, and the picture finds it `likely`.
+fn pieces(names: &[String], likely: &[(String, f64)], text: &str) -> Option<Vec<(String, f64)>> {
+    let lines: Vec<Vec<char>> = text.lines().map(alnum).filter(|l| l.len() >= 4).collect();
+    let mut r: Vec<(String, f64)> = names.iter().map(|n| (n.clone(), lines.iter().map(|l| line_fit(l, &alnum(n))).sum())).collect();
+    r.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    (settled(&r) && likely.iter().any(|x| x.0 == r[0].0)).then_some(r)
+}
+
 /// How much text must fit one card, and by how much more than the next, to name it by its text.
 const TEXT_MIN: f64 = 10.0;
 const TEXT_GAP: f64 = 6.0;
@@ -209,8 +220,6 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
         }
     }
     let (phase, slots, _) = best.unwrap();
-    // a title not made out: the card by the rest of its text
-    let slots: Vec<Vec<(String, f64)>> = slots.into_iter().zip(&texts).map(|(r, t)| if settled(&r) { r } else { by_text(data, phase, t).unwrap_or(r) }).collect();
     let pos = l.hand_at(size);
 
     let need: Vec<usize> = slots.iter().enumerate().filter(|(_, r)| !settled(r)).map(|(j, _)| j).collect();
@@ -228,6 +237,44 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
     } else {
         HashMap::new()
     };
+    // the colour match not sure of a card: its icon's edges, where they know it
+    let mut pics = pics;
+    if phase != "protocol" {
+        for &j in &need {
+            // no text at all (no text reader): the pictures alone, as they always read
+            if texts[j].trim().is_empty() || pics.get(&j).and_then(|p| p.field.as_ref()).is_some_and(|f| f.sure) {
+                continue;
+            }
+            let Some(icon) = icons::read(img, &pos[j], l.k, phase).filter(|i| i.known) else { continue };
+            let (top, next) = (&icon.ranks[0], icon.ranks.get(1));
+            let field = FieldRead { sure: icon.sure, guess: Some(top.0.clone()), score: Some(top.1), second: next.map(|x| x.1) };
+            let mut ranks: Vec<(String, f64)> = icon.ranks.iter().take(3).cloned().collect();
+            for other in pics.remove(&j).map_or(vec![], |p| p.ranks) {
+                if !ranks.iter().any(|r| r.0 == other.0) {
+                    ranks.push(other);
+                }
+            }
+            pics.insert(j, PictureRead { ranks, field: Some(field), unknown: false });
+        }
+    }
+    // a title not made out: the card by the pieces of its title that were read, when its picture finds it likely too
+    // (a statue over a name reads "plague / Lady e / Quarter"); else by the rest of its text
+    let slots: Vec<Vec<(String, f64)>> = slots
+        .into_iter()
+        .enumerate()
+        .map(|(j, r)| {
+            if settled(&r) {
+                return r;
+            }
+            let pic = pics.get(&j);
+            let sure = pic.and_then(|p| p.field.as_ref()).filter(|f| f.sure);
+            if phase == "protocol" || sure.is_some() {
+                // nothing is advised on protocols; a sure picture stands, unless the text agrees
+                return by_text(data, phase, &texts[j]).filter(|t| sure.is_some_and(|f| f.guess.as_deref() == Some(&t[0].0))).unwrap_or(r);
+            }
+            pieces(names_for(data, phase), pic.map_or(&[][..], |p| &p.ranks), &texts[j]).or_else(|| by_text(data, phase, &texts[j])).unwrap_or(r)
+        })
+        .collect();
 
     let mut fields: Fields = reading.fields.iter().filter(|(k, _)| !(k.len() == 5 && k.starts_with("hand") && k.as_bytes()[4].is_ascii_digit())).map(|(k, v)| (k.clone(), v.clone())).collect();
     let mut hand = Vec::new();
@@ -286,7 +333,7 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
 
 #[cfg(test)]
 mod tests {
-    use super::by_text;
+    use super::{by_text, pieces};
     use crate::data::scan_data;
 
     fn named(text: &str) -> Option<String> {
@@ -301,5 +348,36 @@ mod tests {
         // two cards whose visible lines are the same: no guess
         assert_eq!(named("tiot\nIS ofl\nSpinal Solution -A\nAdd 1 group(s) o"), None);
         assert_eq!(named(""), None);
+    }
+
+    #[test]
+    fn a_card_is_known_by_pieces_of_its_title_its_picture_finds_likely() {
+        let named = |phase: &str, likely: &[&str], text: &str| {
+            let d = scan_data();
+            let names = match phase {
+                "potion" => &d.names.potion,
+                "instrument" => &d.names.instrument,
+                _ => &d.names.protocol,
+            };
+            let likely: Vec<(String, f64)> = likely.iter().map(|n| (n.to_string(), 0.9)).collect();
+            pieces(names, &likely, text).map(|r| r[0].0.clone())
+        };
+        // as the text reader read them off real boards (Nov 2, 2026): a statue over the name, a neighbour over its end
+        assert_eq!(named("instrument", &["Lady of the Plague Quarter", "Sinew Garrote"], "plague
+Lady e
+Quarter
+Every 2 round(s), 1
+random grou (s of").as_deref(), Some("Lady of the Plague Quarter"));
+        let pill = "Jitaliz
+Compou
+Vi
+All monsters mutat
+into random Q p";
+        assert_eq!(named("potion", &["Compound Revitalizing Pill", "Compound Leech Solution"], pill).as_deref(), Some("Compound Revitalizing Pill"));
+        // not a card the picture finds likely
+        assert_eq!(named("potion", &["Green Bile Solution"], pill), None);
+        // a word many names share
+        assert_eq!(named("protocol", &["Immunosuppressive Experiment"], "Experiment
++10% additional"), None);
     }
 }
