@@ -219,7 +219,19 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
             best = Some((phase, slots, fit));
         }
     }
-    let (phase, slots, _) = best.unwrap();
+    let (mut phase, mut slots, _) = best.unwrap();
+    // a selected card over the header can leave it read for sure as the wrong kind of pick: no name settling under it,
+    // while they do under another kind, is the names' say
+    let count = |s: &[Vec<(String, f64)>]| s.iter().filter(|r| settled(r)).count();
+    if count(&slots) == 0 {
+        for other in PHASES.into_iter().filter(|p| *p != phase) {
+            let under: Vec<Vec<(String, f64)>> = texts.iter().map(|t| ranked(data, other, t)).collect();
+            if count(&under) >= 2 {
+                (phase, slots) = (other, under);
+                break;
+            }
+        }
+    }
     let pos = l.hand_at(size);
 
     let need: Vec<usize> = slots.iter().enumerate().filter(|(_, r)| !settled(r)).map(|(j, _)| j).collect();
