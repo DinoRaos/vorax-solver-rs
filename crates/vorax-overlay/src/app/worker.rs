@@ -25,6 +25,9 @@ const RELOOK: Duration = Duration::from_millis(1500);
 /// hidden (the board they were for is gone, and no log line may come to say when the new one has landed).
 const RETRY: Duration = Duration::from_millis(700);
 const RETRIES: u32 = 3;
+/// How soon and how often a board with a card left out is read again, before the marks rest on the cards it did read.
+const LEFT_OUT_RELOOK: Duration = Duration::from_millis(500);
+const LEFT_OUT_LOOKS: u32 = 3;
 
 /// A line the game writes only with its log on (Esc → Account Related → Enable Log): with it on, one comes at
 /// least every ~10 s (pings, sounds, clicks); with it off, only a few as the game starts.
@@ -74,6 +77,7 @@ pub fn run(opts: Options, tx: Sender<ToUi>, waker: Waker, rx: Receiver<ToWorker>
     // a look again at a card in flight: when, for which trigger, and how many have been made
     let mut retry: Option<(Instant, Option<&'static str>)> = None;
     let mut retries = 0;
+    let mut left_out_looks = 0;
     let mut was_over = false;
     // the game's log: when it last had a game line, since when the game is open, and what the window was told
     let mut game_line_at: Option<Instant> = None;
@@ -180,8 +184,14 @@ pub fn run(opts: Options, tx: Sender<ToUi>, waker: Waker, rx: Receiver<ToWorker>
                 note(&format!("still a card in flight after {RETRIES} more looks: the marks are hidden until the next board"));
                 send(ToUi::Clear);
             }
+            if due.is_some() || manual {
+                left_out_looks = 0;
+            }
             if pipe.wants_relook() {
                 relook_at = Some(Instant::now() + RELOOK);
+            } else if pipe.card_left_out() && left_out_looks < LEFT_OUT_LOOKS {
+                left_out_looks += 1;
+                relook_at = Some(Instant::now() + LEFT_OUT_RELOOK);
             }
         }
         std::thread::sleep(Duration::from_millis(50));

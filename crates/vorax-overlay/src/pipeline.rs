@@ -189,6 +189,12 @@ impl Pipeline {
         Outcome::Advice { reading: Box::new(reading), advice: Box::new(advice), plan, read_ms }
     }
 
+    /// A card of the last offer not made out, so left out of the hand and of the advice: worth another look, as the
+    /// next picture may read it (the cards' glow moves).
+    pub fn card_left_out(&self) -> bool {
+        self.last.as_ref().is_some_and(|(r, ..)| r.state.phase != vorax::advisor::ScreenPhase::Protocol && r.has(|p| matches!(p, Problem::UnknownArt { .. })))
+    }
+
     /// A pick the tracker isn't sure of yet, first seen on this board: worth another look once the icon has landed.
     pub fn wants_relook(&self) -> bool {
         self.tracker.unsure.iter().any(|q| q.looks == 0)
