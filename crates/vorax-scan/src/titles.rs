@@ -363,6 +363,28 @@ mod tests {
     }
 
     #[test]
+    fn the_cards_added_last_are_known_by_their_text_too() {
+        // the lines the text reader read off their hovered pictures (Nov 3, 2026), the titles left out
+        for (phase, name, text) in [
+            ("potion", "Compound Revitalizing Pill", "All monsters mutate into\nrandom 5 Aemberons and\n+11 to their *Activity. +11\nadditional Activity to Magic\n5 Aemberons and +11\nadditional Q Quantity to Rare"),
+            ("potion", "Insect Attractant", "Add 4 group(s) of Pests. +10\nActivity and +15\nQuantity to existing\n-O pests for every 1 group(s)\nover the limit"),
+            ("potion", "Plague Quarter Peat Poultice", "When you have at least 1\ngroup(s) of B Bone Sentries,\nremove all monsters that are\nnot B Bone Sentries. +20\nActivity and +39\nQuantity to all Bone"),
+            ("potion", "Slough Solution", "Select 1-2 groups of monsters\nand fuse them into 1 group(s)\nof Pests"),
+            ("instrument", "Aberrant Stinger", "Every 3 round(s), all monsters\nmutate into random monsters"),
+            ("instrument", "Beak of the Twice-Born", "At the end of the round, if\nthere are 2 group(s) of\nmonsters, add 1 group(s) of\nmonsters. If there are 6\ngroup(s) of monsters,\nmonsters with the highest\nTotal Activitv devour"),
+            ("instrument", "Black Goat Gut Suture", "At the end of the round, for\nevery 3 group(s) of monsters\nof the same rarity you have,\nfuse them into 1 group(s) of\nmonsters of higher rarity"),
+            ("instrument", "Egg-Burdened Butterfly", "Every 3 round(s), 2 random\ngroup(s) of Pests fuse into 1\ngroup(s) of random Pests"),
+            ("instrument", "Eyelid Speculum", "When removing a monster,\n+20 Activity and +20\nQuantity to 1 group(s) of\nmonsters with the highest\n*Total Activity"),
+            ("instrument", "Incubation Sac", "When you have at least 2\ngroup(s) of Pests, +45\nQuantity to all monsters\neach time you add a monster"),
+            ("instrument", "Lady of the Plague Quarter", "Every 2 round(s), 1 random\ngroup(s) of monsters within\neach rarity awaken into\nmonsters that are 1 tier(s)\nhigher in rarity"),
+            ("instrument", "Two-Inch Skull Nail", "When adding a monster, if the\nMax Incubation Tank Quantity\nis exceeded, +25 Activity\nand +25 Quantity to 1\ngroup(s) of monsters with the\nlowest *Total Activity"),
+            ("instrument", "Vermicular Spinal Cord", "Wheriaddine a monster, it has\na 75% chance to mutate into\nan 5 Aemberon and +80 to its\nActivity"),
+        ] {
+            assert_eq!(by_text(scan_data(), phase, text).map(|r| r[0].0.clone()).as_deref(), Some(name), "{text}");
+        }
+    }
+
+    #[test]
     fn a_card_is_known_by_pieces_of_its_title_its_picture_finds_likely() {
         let named = |phase: &str, likely: &[&str], text: &str| {
             let d = scan_data();
