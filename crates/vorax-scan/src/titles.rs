@@ -198,6 +198,49 @@ const PHASES: [&str; 3] = ["potion", "instrument", "protocol"];
 /// The reading with each card's printed name added. `read_text` reads a title crop (OCR); `pictures` matches
 /// the cards whose names can't be settled, when the reading left them out.
 pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut dyn FnMut(&Img) -> String, pictures_of: Option<&dyn Fn(&str, usize, &[usize]) -> HashMap<usize, PictureRead>>) -> Reading {
+    read_cards(img, reading, data, read_text, pictures_of, false)
+}
+
+/// The reading with each card named with no text reader on this PC: the kind of pick and the cards by their icons.
+pub fn read_icons(img: &Img, reading: Reading, data: &ScanData, pictures_of: Option<&dyn Fn(&str, usize, &[usize]) -> HashMap<usize, PictureRead>>) -> Reading {
+    read_cards(img, reading, data, &mut |_| String::new(), pictures_of, true)
+}
+
+/// As `read_titles`, unless the text reader made out no card's name under any kind of pick (a reader for another
+/// alphabet can read English titles as nonsense): then as with no reader.
+pub fn read_best(img: &Img, reading: Reading, data: &ScanData, read_text: &mut dyn FnMut(&Img) -> String, pictures_of: Option<&dyn Fn(&str, usize, &[usize]) -> HashMap<usize, PictureRead>>) -> Reading {
+    let mut texts = Vec::new();
+    let mut read = |c: &Img| {
+        let t = read_text(c);
+        texts.push(t.clone());
+        t
+    };
+    let titled = read_titles(img, reading.clone(), data, &mut read, pictures_of);
+    if texts.is_empty() || PHASES.iter().any(|p| texts.iter().any(|t| settled(&ranked(data, p, t)))) {
+        return titled;
+    }
+    read_icons(img, reading, data, pictures_of)
+}
+
+/// Under this mean fit no card of a hand has an icon on file: Surgical Protocols (0.42-0.49 on 64 recorded boards,
+/// where potions and instruments were at least 0.61 under their own kind).
+const KIND_FIT: f64 = 0.55;
+
+/// The kind of pick the cards at `pos` are, by how well the icons of each kind fit them. The two kinds' icons don't
+/// look alike: on 578 recorded boards the kind that fit better was always the right one.
+fn kind_by_icons(img: &Img, pos: &[crate::layout::CardPos], k: f64) -> &'static str {
+    let fit = |phase: &str| pos.iter().map(|c| icons::read(img, c, k, phase).map_or(0.0, |i| i.ranks[0].1)).sum::<f64>() / pos.len().max(1) as f64;
+    let (potion, instrument) = (fit("potion"), fit("instrument"));
+    if potion.max(instrument) < KIND_FIT {
+        "protocol"
+    } else if potion >= instrument {
+        "potion"
+    } else {
+        "instrument"
+    }
+}
+
+fn read_cards(img: &Img, reading: Reading, data: &ScanData, read_text: &mut dyn FnMut(&Img) -> String, pictures_of: Option<&dyn Fn(&str, usize, &[usize]) -> HashMap<usize, PictureRead>>, no_reader: bool) -> Reading {
     let read = reading.hand_ranks.as_ref().map_or(0, |r| r.len());
     if (read == 0 && reading.hand_pending != Some(true)) || reading.has(|p| matches!(p, Problem::NotFound | Problem::Animating)) {
         return reading;
@@ -208,8 +251,14 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
         vorax::advisor::ScreenPhase::Instrument => "instrument",
         vorax::advisor::ScreenPhase::Protocol => "protocol",
     };
-    let phases: Vec<&str> = if reading.fields.get("phase").is_some_and(|f| f.sure) { vec![header] } else { PHASES.to_vec() };
     let size = if read > 0 { read } else { reading.hand_size.unwrap_or(3) };
+    let phases: Vec<&str> = if no_reader {
+        vec![kind_by_icons(img, &l.hand_at(size), l.k)]
+    } else if reading.fields.get("phase").is_some_and(|f| f.sure) {
+        vec![header]
+    } else {
+        PHASES.to_vec()
+    };
     let texts: Vec<String> = l.hand_at(size).iter().map(|c| read_text(&title_crop(img, c, l.k))).collect();
     let mut best: Option<(&str, Vec<Vec<(String, f64)>>, f64)> = None;
     for phase in phases {
@@ -253,11 +302,12 @@ pub fn read_titles(img: &Img, reading: Reading, data: &ScanData, read_text: &mut
     let mut pics = pics;
     if phase != "protocol" {
         for &j in &need {
-            // no text at all (no text reader): the pictures alone, as they always read
-            if texts[j].trim().is_empty() || pics.get(&j).and_then(|p| p.field.as_ref()).is_some_and(|f| f.sure) {
+            // a slot with no text where a reader ran: the pictures alone, as they always read
+            if (texts[j].trim().is_empty() && !no_reader) || pics.get(&j).and_then(|p| p.field.as_ref()).is_some_and(|f| f.sure) {
                 continue;
             }
-            let Some(icon) = icons::read(img, &pos[j], l.k, phase).filter(|i| i.known) else { continue };
+            let icon = if no_reader { icons::read_no_text(img, &pos[j], l.k, phase) } else { icons::read(img, &pos[j], l.k, phase) };
+            let Some(icon) = icon.filter(|i| i.known) else { continue };
             let (top, next) = (&icon.ranks[0], icon.ranks.get(1));
             let field = FieldRead { sure: icon.sure, guess: Some(top.0.clone()), score: Some(top.1), second: next.map(|x| x.1) };
             let mut ranks: Vec<(String, f64)> = icon.ranks.iter().take(3).cloned().collect();

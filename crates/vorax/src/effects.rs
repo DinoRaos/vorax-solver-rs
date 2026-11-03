@@ -624,7 +624,8 @@ pub fn end_of_round(c: &mut Ctx, id: u8) {
             }
             c.all(20, 0);
         }
-        // Beak of the Twice-Born
+        // Beak of the Twice-Born. The card says "if there are 2 group(s)", but it adds at more too: a recorded game
+        // (Nov 3, 2026) went from 4 groups to 5 with it the only instrument adding any
         23 => {
             let count = c.non_empty().len();
             if (2..=5).contains(&count) {

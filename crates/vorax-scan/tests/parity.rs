@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use vorax_scan::pixels::{resize, Img};
 use vorax_scan::reading::Reading;
-use vorax_scan::titles::{pictures, read_titles, title_crop};
+use vorax_scan::titles::{pictures, read_best, read_icons, read_titles, title_crop};
 use vorax_scan::track::{track_instruments, InstrumentTracker};
 use vorax_scan::window::{crop_to, windowed_game};
 use vorax_scan::{layout::layout_at, scan, scan_data, scan_upstream};
@@ -243,4 +243,23 @@ fn live_frames() {
     assert_eq!(r.fields["hand2"].guess.as_deref(), Some("Fresh Spinal Powder"));
     assert_eq!(r.hand_dy, Some(24.0));
     assert_eq!(r.state.potion_refreshes, Some(3));
+}
+
+/// With no text reader the kind of pick and the cards come from their icons; a reader that reads nonsense (one for
+/// another alphabet) does no harm.
+#[test]
+fn no_text_reader() {
+    let dir = root().join("fixtures/live-frames");
+    let Ok(img) = std::panic::catch_unwind(|| decode(&dir.join("round9-one-monster.png"))) else { return };
+    let data = scan_data();
+    let names = scan(&img, data, false);
+    let (dy, ui) = (names.hand_dy.unwrap_or(0.0), names.ui());
+    let pics = |phase: &str, size: usize, slots: &[usize]| pictures(&img, data, phase, size, slots, dy, ui);
+    let r = read_icons(&img, names.clone(), data, Some(&pics));
+    assert_eq!(r.state.phase, vorax::advisor::ScreenPhase::Potion);
+    assert_eq!(r.state.hand, ["Probiotic Enzyme Solution", "Spinal Solution - Aemberon", "Fresh Spinal Powder"]);
+    let mut nonsense = |_: &vorax_scan::pixels::Img| "\u{416}\u{416}\u{416} \u{42f}\u{42f}\u{42f}\n\u{416}\u{416}".to_string();
+    let b = read_best(&img, names, data, &mut nonsense, Some(&pics));
+    assert_eq!(b.state.hand, r.state.hand);
+    assert_eq!(b.state.phase, r.state.phase);
 }

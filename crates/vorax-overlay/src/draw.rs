@@ -130,12 +130,7 @@ pub fn plan_for(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &La
     }
     let left_out: Vec<usize> = (0..size).filter(|j| !at.contains(j)).collect();
     let sure = |j: usize| reading.fields.get(&format!("hand{j}")).is_some_and(|f| f.sure);
-    // without a text reader no picture alone is ever sure: then only the cards left out count
-    let unsure: Vec<(usize, String)> = if at.iter().any(|&j| sure(j)) {
-        at.iter().zip(&screen.hand).filter(|(&j, _)| !sure(j)).map(|(&j, n)| (j, n.clone())).collect()
-    } else {
-        vec![]
-    };
+    let unsure: Vec<(usize, String)> = at.iter().zip(&screen.hand).filter(|(&j, _)| !sure(j)).map(|(&j, n)| (j, n.clone())).collect();
     plan.doubts = left_out.iter().copied().chain(unsure.iter().map(|u| u.0)).filter_map(|j| pos.get(j)).map(|c| (*c, CARD_W * l.k, CARD_H * l.k)).collect();
     plan.warning = warning_for(&left_out, &unsure);
     // no card read at all: nothing the advice says rests on the offer

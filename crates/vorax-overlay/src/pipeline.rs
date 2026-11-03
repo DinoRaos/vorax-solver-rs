@@ -7,7 +7,7 @@ use vorax_scan::layout::layout_at;
 use vorax_scan::live::carried_round;
 use vorax_scan::pixels::Img;
 use vorax_scan::reading::{Problem, Reading};
-use vorax_scan::titles::{pictures, read_titles};
+use vorax_scan::titles::{pictures, read_best, read_icons};
 use vorax_scan::track::{track_instruments, InstrumentTracker};
 use vorax_scan::window::{crop_to, windowed_game};
 use vorax_scan::{scan, scan_data};
@@ -132,15 +132,14 @@ impl Pipeline {
             Some(a) => crop_to(frame, &a),
             None => frame.clone(),
         };
-        // with a text reader: the cards by their printed names, by their pictures only where a name doesn't settle
+        // with a text reader: the cards by their printed names, by their pictures only where a name doesn't settle;
+        // with none (or one making out no name): by their icons
+        let names = scan(&img, data, false);
+        let (dy, ui) = (names.hand_dy.unwrap_or(0.0), names.ui());
+        let pics = |phase: &str, size: usize, slots: &[usize]| pictures(&img, data, phase, size, slots, dy, ui);
         let raw = match ocr {
-            Some(read) => {
-                let names = scan(&img, data, false);
-                let (dy, ui) = (names.hand_dy.unwrap_or(0.0), names.ui());
-                let pics = |phase: &str, size: usize, slots: &[usize]| pictures(&img, data, phase, size, slots, dy, ui);
-                read_titles(&img, names, data, read, Some(&pics))
-            }
-            None => scan(&img, data, true),
+            Some(read) => read_best(&img, names, data, read, Some(&pics)),
+            None => read_icons(&img, names, data, Some(&pics)),
         };
         if raw.has(|p| matches!(p, Problem::Animating)) {
             return Outcome::Animating;
