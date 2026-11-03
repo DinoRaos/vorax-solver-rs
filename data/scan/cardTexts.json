@@ -10,6 +10,7 @@
   "Eggshell Powder": "Eggshell Powder +25 # Quantity to 1 random group(s) of monster. If they are Pests, add 1 group(s) of Pests with the same name and +25to their $ Quantity",
   "Fresh Spinal Powder": "Fresh Spinal Powder Randomly mutate up to 3 group(s) of monsters that are not 5 Aemberons into 5 Aemberons. +42 Quantity to 3 random group(s) of 5 Aemberons for mutatpd",
   "Gray Matter Spinal Solution": "Gray Matter Spinal Solution +41 *Activity to 1 random group(s) of monster and mutate them into random monsters. There is a chance to mutate them again into 5 Aemberons and +30 to their Activitv",
+  "Fast-Acting Cardiac Stimulant": "Fast-Acting Cardiac Stimulant Select the 1 group(s) of monsters with the lowest Total Activity. +42 to their Activity and +42 to their Quantity",
   "Green Bile Solution": "Green Bile Solution Select 1-2 groups of monsters, mutate them into random Magic monsters, and +31 to their *Activity",
   "Hollow Spinal Solution": "Hollow Spinal Solution Select 1 group(s) of monsters and +41 to their *Activity. 50% chance to mutate them into random 5 Aemberons",
   "Leptomeningeal Solution": "Leptomeningeal Solution Select 1 group(s) of monsters and +30 to their Activity. This takes effect 2 time(s) for Magic Agitoes and 3 time(s) for Rareand Boss Agitoes",
