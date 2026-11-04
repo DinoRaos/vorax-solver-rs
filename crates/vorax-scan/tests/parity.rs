@@ -4,8 +4,10 @@
 
 use serde_json::Value;
 use std::path::PathBuf;
-use vorax_scan::pixels::{resize, Img};
+use vorax_scan::pixels::{resize, Img, Rect};
 use vorax_scan::reading::Reading;
+use vorax_scan::tanks::rarity_of;
+use vorax_scan::text::text_colour;
 use vorax_scan::titles::{pictures, read_best, read_icons, read_titles, title_crop};
 use vorax_scan::track::{track_instruments, InstrumentTracker};
 use vorax_scan::window::{crop_to, windowed_game};
@@ -243,6 +245,34 @@ fn live_frames() {
     assert_eq!(r.fields["hand2"].guess.as_deref(), Some("Fresh Spinal Powder"));
     assert_eq!(r.hand_dy, Some(24.0));
     assert_eq!(r.state.potion_refreshes, Some(3));
+}
+
+/// A name's colour off its text, whatever stands behind it: the first eight read as the wrong rarity (white names as
+/// Boss, blue ones as Normal) while the pillar behind them counted as text. Each picture is a name's band in a game.
+#[test]
+fn name_colours() {
+    use vorax::types::Rarity::*;
+    let dir = root().join("fixtures/names");
+    let names = [
+        ("normal-scholar", Normal),
+        ("normal-archer", Normal),
+        ("normal-dust-moth", Normal),
+        ("normal-evil-spider", Normal),
+        ("magic-sage", Magic),
+        ("magic-putrid-fly", Magic),
+        ("magic-apostate", Magic),
+        ("magic-cleaver-jaw", Magic),
+        ("rare-putrid-fly", Rare),
+        ("rare-taboo-scholar", Rare),
+        ("boss-maw-worm", Boss),
+        ("boss-penance-patriarch", Boss),
+        ("boss-cerberus", Boss),
+    ];
+    for (name, want) in names {
+        let img = decode(&dir.join(format!("{name}.png")));
+        let rgb = text_colour(&img, &Rect::new(0.0, 0.0, img.width as f64, img.height as f64));
+        assert_eq!(rarity_of(rgb), (want, true), "{name}: {rgb:?}");
+    }
 }
 
 /// With no text reader the kind of pick and the cards come from their icons; a reader that reads nonsense (one for

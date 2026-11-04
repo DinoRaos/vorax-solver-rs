@@ -5,7 +5,7 @@ use crate::data::ScanData;
 use crate::layout::Layout;
 use crate::pixels::{hsv, Img, Rect};
 use crate::reading::{FieldRead, Fields, TankDebug};
-use crate::text::{brightest, read_text, TextKind};
+use crate::text::{brightest, read_text, text_colour, TextKind};
 use vorax::advisor::ScreenMonster;
 use vorax::types::{Archetype, Rarity};
 
@@ -207,16 +207,17 @@ fn num(x: f64) -> String {
     format!("{}", x as i64)
 }
 
-/// `glow`: an empty tank's red glow taken for empty (not in upstream).
-pub fn read_tank(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData, glow: bool) -> TankRead {
+/// `own`: this port's fixes, an empty tank's red glow taken for empty and the name's colour taken from its text alone.
+pub fn read_tank(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData, own: bool) -> TankRead {
     let mut fields = Fields::new();
     let rgb = brightest(img, &l.name_band[i]);
     // Math.max(...rgb) < NAME_MIN, where a NaN (a band off the picture) makes it false
     let max = if rgb.iter().any(|v| v.is_nan()) { f64::NAN } else { rgb[0].max(rgb[1]).max(rgb[2]) };
-    if max < NAME_MIN || (glow && empty_glow(rgb)) {
+    if max < NAME_MIN || (own && empty_glow(rgb)) {
         fields.insert(format!("tank{i}.empty"), FieldRead::sure(true));
         return TankRead { monster: None, fields, debug: None };
     }
+    let rgb = if own { text_colour(img, &l.name_band[i]) } else { rgb };
     let (rarity, sure) = rarity_of(rgb);
     fields.insert(format!("tank{i}.rarity"), FieldRead { sure, guess: Some(rarity_name(rarity).into()), ..Default::default() });
     let (archetype, a_sure) = archetype_of(img, &l.icon[i]);

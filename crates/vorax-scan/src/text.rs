@@ -283,8 +283,7 @@ fn split_wide(gs: Vec<Rect>, density: impl Fn(isize) -> f64) -> Vec<Rect> {
     out
 }
 
-/// Mean colour of the brightest 5% of a rect's pixels (by their strongest channel): the colour of its text.
-pub fn brightest(img: &Img, r: &Rect) -> [f64; 3] {
+fn pixels_in(img: &Img, r: &Rect) -> Vec<(u8, u8, u8)> {
     let x0 = r.x.floor().max(0.0) as usize;
     let y0 = r.y.floor().max(0.0) as usize;
     let mut px: Vec<(u8, u8, u8)> = Vec::new();
@@ -297,9 +296,10 @@ pub fn brightest(img: &Img, r: &Rect) -> [f64; 3] {
         }
         y += 1;
     }
-    px.sort_by(|a, b| b.0.max(b.1).max(b.2).cmp(&a.0.max(a.1).max(a.2)));
-    let n = (px.len() / 20).max(1).min(px.len());
-    let top = &px[..n];
+    px
+}
+
+fn mean_colour(top: &[(u8, u8, u8)]) -> [f64; 3] {
     let mean = |c: usize| {
         let s: f64 = top.iter().map(|p| [p.0, p.1, p.2][c] as f64).sum();
         js_round(s / top.len() as f64)
@@ -308,6 +308,25 @@ pub fn brightest(img: &Img, r: &Rect) -> [f64; 3] {
         return [f64::NAN; 3];
     }
     [mean(0), mean(1), mean(2)]
+}
+
+/// Mean colour of the brightest 5% of a rect's pixels (by their strongest channel): the colour of its text.
+pub fn brightest(img: &Img, r: &Rect) -> [f64; 3] {
+    let mut px = pixels_in(img, r);
+    px.sort_by(|a, b| b.0.max(b.1).max(b.2).cmp(&a.0.max(a.1).max(a.2)));
+    let n = (px.len() / 20).max(1).min(px.len());
+    mean_colour(&px[..n])
+}
+
+/// The colour of a label's text (not in upstream): the mean of the brightest 3% of a rect's pixels, by all three
+/// channels. By the strongest channel alone (brightest above) the pink pillar behind a label ranks with dim text and
+/// tints it: on recorded games white names measured as Boss and blue ones as Normal. A smaller share than there, as a
+/// short name fills little of its band.
+pub fn text_colour(img: &Img, r: &Rect) -> [f64; 3] {
+    let mut px = pixels_in(img, r);
+    px.sort_by_key(|p| std::cmp::Reverse(p.0 as u32 + p.1 as u32 + p.2 as u32));
+    let n = (px.len() * 3 / 100).max(1).min(px.len());
+    mean_colour(&px[..n])
 }
 
 /// alts: each glyph's three best characters, best first.

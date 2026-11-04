@@ -89,7 +89,7 @@ fn quality(r: &Reading) -> f64 {
 
 /// `hand_dy`: where the hand sits against the layout (reference pixels), or None to search for it when its header
 /// isn't at the layout's place; `correct`: map the colours to a normal capture's when they're far off; `ui`: the
-/// game's interface scale; `upstream`: without this port's own fixes (tanks.rs's empty_glow).
+/// game's interface scale; `upstream`: without this port's own fixes (tanks.rs's read_tank).
 pub fn scan_with(captured: &Img, data: &ScanData, pictures: bool, hand_dy: Option<f64>, correct: bool, ui: f64, upstream: bool) -> Reading {
     let l0 = layout_at(captured.width, captured.height, ui);
     let (corrected_img, off, corrected) = normal_colours(captured, &data.levels, &read_areas(&l0), !upstream);
