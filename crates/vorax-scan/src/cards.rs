@@ -29,9 +29,18 @@ pub fn card_text(img: &Img, c: &CardPos, k: f64, dx: f64, dy: f64) -> Vec<f64> {
 const FACE_MIDDLE: Rect = Rect::new(-100.0, -45.0, 185.0, 175.0);
 const EDGE_STEP: f64 = 25.0;
 const CARD_DETAIL: f64 = 0.07;
+/// The part of a hand of four's first card left of where a hand of three begins, and the detail that shows it's there
+/// (on recorded boards at least 0.22 with one, under 0.06 without).
+const FOUR_LEFT: Rect = Rect::new(-115.0, -45.0, 100.0, 175.0);
+const FOUR_DETAIL: f64 = 0.12;
 
 fn has_card(img: &Img, c: &CardPos, k: f64) -> bool {
-    let p = patch(img, c.cx, c.cy, c.angle, Rect::new(FACE_MIDDLE.x * k, FACE_MIDDLE.y * k, FACE_MIDDLE.w * k, FACE_MIDDLE.h * k), 1.0);
+    detail(img, c, k, FACE_MIDDLE) > CARD_DETAIL
+}
+
+/// The share of a card's area that's edges.
+fn detail(img: &Img, c: &CardPos, k: f64, area: Rect) -> f64 {
+    let p = patch(img, c.cx, c.cy, c.angle, Rect::new(area.x * k, area.y * k, area.w * k, area.h * k), 1.0);
     let g = gray(&p);
     let mut edges = 0usize;
     for y in 1..p.height {
@@ -42,7 +51,7 @@ fn has_card(img: &Img, c: &CardPos, k: f64) -> bool {
             }
         }
     }
-    edges as f64 / (p.width * p.height) as f64 > CARD_DETAIL
+    edges as f64 / (p.width * p.height) as f64
 }
 
 /// How many of the three hand positions hold a card.
@@ -50,10 +59,13 @@ pub fn cards_present(img: &Img, l: &Layout) -> usize {
     l.cards.iter().filter(|c| has_card(img, c, l.k)).count()
 }
 
-/// 5 when a Potion Kit's fan reaches both far ends.
+/// 5 when a Potion Kit's fan reaches both far ends, 4 when a card stands left of where a hand of three begins (a
+/// Dissection beside the usual three).
 pub fn fan_size(img: &Img, l: &Layout) -> usize {
     if has_card(img, &l.hand5[0], l.k) && has_card(img, &l.hand5[4], l.k) {
         5
+    } else if detail(img, &l.hand4[0], l.k, FOUR_LEFT) > FOUR_DETAIL {
+        4
     } else {
         3
     }
@@ -185,7 +197,7 @@ pub fn read_at(img: &Img, l: &Layout, size: usize, phase: &str, data: &ScanData,
         let top = ranked.first();
         let second = ranked.get(1).map(|r| r.1);
         if top.is_none_or(|t| t.1 < ART_UNKNOWN) {
-            problems.push(Problem::UnknownArt { field: key.clone(), crop: card_face(c, l.k), hand: (size == 5).then_some(5), text: None });
+            problems.push(Problem::UnknownArt { field: key.clone(), crop: card_face(c, l.k), hand: (size != 3).then_some(size as u8), text: None });
             fields.insert(key, FieldRead { sure: false, guess: top.map(|t| t.0.clone()), score: top.map(|t| t.1), second });
             continue;
         }

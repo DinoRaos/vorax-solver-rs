@@ -275,6 +275,44 @@ fn name_colours() {
     }
 }
 
+/// A hand of four with a Dissection beside the usual three: all four read, with or without a text reader.
+#[test]
+fn a_hand_of_four() {
+    let img = decode(&root().join("fixtures/frames/dissection-hand4.png"));
+    let data = scan_data();
+    let names = scan(&img, data, false);
+    assert_eq!(names.hand_size, Some(4));
+    let (dy, ui) = (names.hand_dy.unwrap_or(0.0), names.ui());
+    let pics = |phase: &str, size: usize, slots: &[usize]| pictures(&img, data, phase, size, slots, dy, ui);
+    let r = read_icons(&img, names, data, Some(&pics));
+    assert_eq!(r.state.hand, ["Dissection II: Daemonectomy", "Vivigenic Powder", "Targeted Xeno-Hormone", "Probiotic Enzyme Solution"]);
+}
+
+/// A Chinese client's thinner round digits: its 4 fits the usual digits worst of all, and best as a 1.
+#[test]
+fn a_thin_round() {
+    let r = scan(&decode(&root().join("fixtures/frames/zh-hant-round4.png")), scan_data(), false);
+    assert_eq!(r.state.round, Some(4));
+    assert!(r.fields["round"].sure);
+}
+
+/// A Simplified Chinese client's digits, whose 1 fits the usual digits as a 4: every tank multiplies to its total.
+#[test]
+fn thin_tank_numbers() {
+    let r = scan(&decode(&root().join("fixtures/frames/zh-hans-tanks.png")), scan_data(), false);
+    let numbers: Vec<(i64, i64)> = r.state.tanks.iter().flatten().map(|t| (t.activity, t.quantity)).collect();
+    assert_eq!(numbers, [(85, 94), (136, 281), (156, 269), (163, 1066), (105, 239), (223, 126)]);
+}
+
+/// A red flare behind a tank's name lights its band like an empty tank's glow: the monster is still there.
+#[test]
+fn a_flare_is_no_empty_tank() {
+    let r = scan(&decode(&root().join("fixtures/frames/flare-tank2.png")), scan_data(), false);
+    let tanks: Vec<_> = r.state.tanks.iter().map(|t| t.as_ref().map(|t| (t.rarity, t.activity, t.quantity))).collect();
+    assert_eq!(tanks[1], Some((vorax::types::Rarity::Normal, 1, 36)));
+    assert_eq!(tanks[3], None);
+}
+
 /// With no text reader the kind of pick and the cards come from their icons; a reader that reads nonsense (one for
 /// another alphabet) does no harm.
 #[test]

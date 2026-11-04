@@ -74,6 +74,10 @@ const CARD_SHIFT: [(f64, f64); 3] = [(6.0, 6.0), (0.0, 0.0), (-6.0, 6.0)];
 const HAND5_X: [f64; 5] = [-385.0, -163.0, 70.0, 303.0, 515.0];
 const HAND5_Y: [f64; 5] = [1141.0, 1121.0, 1111.0, 1121.0, 1141.0];
 const HAND5_TILT: [f64; 5] = [-0.11, -0.06, 0.0, 0.05, 0.11];
+/// A hand of four: three cards and a Dissection's, as measured on a recorded game.
+const HAND4_X: [f64; 4] = [-209.0, -11.0, 216.0, 425.0];
+const HAND4_Y: [f64; 4] = [1136.0, 1130.0, 1130.0, 1133.0];
+const HAND4_TILT: [f64; 4] = [-0.075, -0.03, 0.02, 0.08];
 /// Art and title in a card's own frame, in reference pixels from its centre.
 pub const CARD_LOCAL_ART: Rect = Rect::new(-50.0, -155.0, 100.0, 120.0);
 pub const CARD_LOCAL_TEXT: Rect = Rect::new(-100.0, -45.0, 185.0, 175.0);
@@ -116,6 +120,7 @@ pub struct Layout {
     pub card_art: [Rect; 3],
     pub card_face: [Rect; 3],
     pub cards: [CardPos; 3],
+    pub hand4: [CardPos; 4],
     pub hand5: [CardPos; 5],
     pub header: Rect,
     pub refresh: Rect,
@@ -133,7 +138,7 @@ impl Layout {
         for r in l.card_art.iter_mut().chain(l.card_face.iter_mut()) {
             r.y += d;
         }
-        for c in l.cards.iter_mut().chain(l.hand5.iter_mut()) {
+        for c in l.cards.iter_mut().chain(l.hand4.iter_mut()).chain(l.hand5.iter_mut()) {
             c.cy += d;
         }
         l
@@ -141,10 +146,10 @@ impl Layout {
 
     /// The card positions for a hand of this size.
     pub fn hand_at(&self, size: usize) -> &[CardPos] {
-        if size == 5 {
-            &self.hand5
-        } else {
-            &self.cards
+        match size {
+            5 => &self.hand5,
+            4 => &self.hand4,
+            _ => &self.cards,
         }
     }
 }
@@ -189,6 +194,7 @@ pub fn layout_at(width: usize, height: usize, ui: f64) -> Layout {
         card_art: std::array::from_fn(|j| Rect::new(card_cx[j] - (CARD_ART.1 / 2.0) * k, bottom(CARD_ART.0), CARD_ART.1 * k, CARD_ART.2 * k)),
         card_face: std::array::from_fn(|j| Rect::new(card_cx[j] - (CARD_FACE.1 / 2.0) * k, bottom(CARD_FACE.0), CARD_FACE.1 * k, CARD_FACE.2 * k)),
         cards: std::array::from_fn(|j| CardPos { cx: card_cx[j] + CARD_SHIFT[j].0 * k, cy: bottom(CARD_CY + CARD_SHIFT[j].1), angle: CARD_TILT[j] }),
+        hand4: std::array::from_fn(|j| CardPos { cx: cx + HAND4_X[j] * k, cy: bottom(HAND4_Y[j]), angle: HAND4_TILT[j] }),
         hand5: std::array::from_fn(|j| CardPos { cx: cx + HAND5_X[j] * k, cy: bottom(HAND5_Y[j]), angle: HAND5_TILT[j] }),
         header: rect(HEADER, cx, bottom(HEADER.y)),
         refresh: rect(REFRESH, cx, bottom(REFRESH.y)),

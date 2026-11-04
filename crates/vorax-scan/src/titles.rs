@@ -206,8 +206,10 @@ pub fn read_icons(img: &Img, reading: Reading, data: &ScanData, pictures_of: Opt
     read_cards(img, reading, data, &mut |_| String::new(), pictures_of, true)
 }
 
-/// As `read_titles`, unless the text reader made out no card's name under any kind of pick (a reader for another
-/// alphabet can read English titles as nonsense): then as with no reader.
+/// As `read_titles`, unless the text reader made out too few cards' names under any kind of pick: then as with no
+/// reader. A reader for another alphabet reads English titles as nonsense, and on a client in another language one
+/// word can still settle a card, and wrongly ("Xeno-Hormon" in the German for Targeted Xeno-Hormone), so one isn't
+/// enough.
 pub fn read_best(img: &Img, reading: Reading, data: &ScanData, read_text: &mut dyn FnMut(&Img) -> String, pictures_of: Option<&dyn Fn(&str, usize, &[usize]) -> HashMap<usize, PictureRead>>) -> Reading {
     let mut texts = Vec::new();
     let mut read = |c: &Img| {
@@ -216,11 +218,20 @@ pub fn read_best(img: &Img, reading: Reading, data: &ScanData, read_text: &mut d
         t
     };
     let titled = read_titles(img, reading.clone(), data, &mut read, pictures_of);
-    if texts.is_empty() || PHASES.iter().any(|p| texts.iter().any(|t| settled(&ranked(data, p, t)))) {
+    let made_out = |least: usize| PHASES.iter().any(|p| texts.iter().filter(|t| settled(&ranked(data, p, t))).count() >= least);
+    if texts.is_empty() || made_out(TITLES_READ) {
         return titled;
     }
-    read_icons(img, reading, data, pictures_of)
+    let icons = read_icons(img, reading, data, pictures_of);
+    // Surgical Protocols have no icons to go by, so any name made out is more than those can tell
+    if icons.state.phase == vorax::advisor::ScreenPhase::Protocol && made_out(1) {
+        return titled;
+    }
+    icons
 }
+
+/// How many of a hand's names the text reader must make out for its reading to stand.
+const TITLES_READ: usize = 2;
 
 /// Under this mean fit no card of a hand has an icon on file: Surgical Protocols (0.42-0.49 on 64 recorded boards,
 /// where potions and instruments were at least 0.61 under their own kind).
@@ -302,11 +313,12 @@ fn read_cards(img: &Img, reading: Reading, data: &ScanData, read_text: &mut dyn 
     let mut pics = pics;
     if phase != "protocol" {
         for &j in &need {
-            // a slot with no text where a reader ran: the pictures alone, as they always read
-            if (texts[j].trim().is_empty() && !no_reader) || pics.get(&j).and_then(|p| p.field.as_ref()).is_some_and(|f| f.sure) {
+            // a slot with no text where a reader ran: the pictures alone, as they always read. With no reader the icons
+            // always have their say, as the pictures' sureness counts the shape of an English card's text.
+            if !no_reader && (texts[j].trim().is_empty() || pics.get(&j).and_then(|p| p.field.as_ref()).is_some_and(|f| f.sure)) {
                 continue;
             }
-            let icon = if no_reader { icons::read_no_text(img, &pos[j], l.k, phase) } else { icons::read(img, &pos[j], l.k, phase) };
+            let icon = if no_reader { icons::read_no_text(img, &pos[j], l.k, phase, pos.get(j + 1)) } else { icons::read(img, &pos[j], l.k, phase) };
             let Some(icon) = icon.filter(|i| i.known) else { continue };
             let (top, next) = (&icon.ranks[0], icon.ranks.get(1));
             let field = FieldRead { sure: icon.sure, guess: Some(top.0.clone()), score: Some(top.1), second: next.map(|x| x.1) };
@@ -369,7 +381,7 @@ fn read_cards(img: &Img, reading: Reading, data: &ScanData, read_text: &mut dyn 
     let mut problems: Vec<Problem> = reading.problems.iter().filter(|p| !matches!(p, Problem::UnknownArt { .. })).cloned().collect();
     for &j in &unknown {
         let text = texts[j].trim();
-        problems.push(Problem::UnknownArt { field: format!("hand{j}"), crop: card_face(&pos[j], l.k), hand: (size == 5).then_some(5), text: (!text.is_empty()).then(|| text.to_string()) });
+        problems.push(Problem::UnknownArt { field: format!("hand{j}"), crop: card_face(&pos[j], l.k), hand: (size != 3).then_some(size as u8), text: (!text.is_empty()).then(|| text.to_string()) });
     }
     if phase != header {
         fields.insert("phase".into(), FieldRead { sure: unknown.is_empty(), guess: Some(phase.into()), ..Default::default() });

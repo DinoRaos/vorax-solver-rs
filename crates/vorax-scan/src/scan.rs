@@ -10,9 +10,15 @@ use crate::pixels::{gray, js_round, Img};
 use crate::reading::{empty_state, FieldRead, Fields, Frame, Problem, ReadDebug, Reading};
 use crate::tanks::read_tank;
 use crate::text::{read_text, TextKind};
+use indexmap::IndexMap;
+use std::sync::OnceLock;
 use vorax::advisor::ScreenPhase;
 
 const DIGIT_MIN: f64 = 0.75;
+/// A round's digits that fit worse than this (at least 0.94 in English, German and Russian) may be a Chinese client's
+/// thinner font (data/scan/roundDigitsThin.json): those shapes count from this fit (at most 0.9 on other clients' digits).
+const FONT_FIT: f64 = 0.9;
+const THIN_MIN: f64 = 0.95;
 
 /// Upstream's reading, exactly (the parity tests hold this one to the TypeScript). `pictures`: false leaves the
 /// cards to their printed names (read_titles afterwards). The interface scale that read last is tried first; when
@@ -47,6 +53,11 @@ thread_local! {
 
 /// Where a hand's header may sit below or above the layout's place (reference pixels), nearest first.
 const HAND_SHIFTS: [f64; 8] = [24.0, 16.0, 32.0, 8.0, 40.0, -8.0, -16.0, 48.0];
+
+fn thin_digits() -> &'static IndexMap<String, Vec<Vec<f64>>> {
+    static THIN: OnceLock<IndexMap<String, Vec<Vec<f64>>>> = OnceLock::new();
+    THIN.get_or_init(|| serde_json::from_str(include_str!("../../../data/scan/roundDigitsThin.json")).expect("roundDigitsThin.json"))
+}
 
 /// The reading, with two fallbacks beyond upstream for screens it wasn't measured on, tried only when its own
 /// reading struggles: the picture's own colours when the colour correction kicked in (it can spoil the digits),
@@ -144,7 +155,12 @@ pub fn scan_with(captured: &Img, data: &ScanData, pictures: bool, hand_dy: Optio
         shelley: None,
     };
 
-    let round = read_text(img, &g, &l.round, TextKind::Round, &data.digits["round"]);
+    let mut round = read_text(img, &g, &l.round, TextKind::Round, &data.digits["round"]);
+    if !upstream && round.as_ref().is_none_or(|r| r.score < FONT_FIT) {
+        if let Some(thin) = read_text(img, &g, &l.round, TextKind::Round, thin_digits()).filter(|t| t.score >= THIN_MIN) {
+            round = Some(thin);
+        }
+    }
     let n: f64 = round.as_ref().and_then(|r| (!r.text.is_empty()).then(|| r.text.parse::<f64>().unwrap_or(f64::NAN))).unwrap_or(if round.is_some() { 0.0 } else { f64::NAN });
     let round_ok = round.as_ref().is_some_and(|r| n.fract() == 0.0 && (1.0..=13.0).contains(&n) && r.score >= DIGIT_MIN);
     state.round = Some(if round_ok { n as i32 } else { 1 });

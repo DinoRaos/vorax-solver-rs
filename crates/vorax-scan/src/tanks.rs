@@ -6,12 +6,16 @@ use crate::layout::Layout;
 use crate::pixels::{hsv, Img, Rect};
 use crate::reading::{FieldRead, Fields, TankDebug};
 use crate::text::{brightest, read_text, text_colour, TextKind};
+use indexmap::IndexMap;
+use std::sync::OnceLock;
 use vorax::advisor::ScreenMonster;
 use vorax::types::{Archetype, Rarity};
 
 const NAME_MIN: f64 = 105.0;
 const DIGIT_MIN: f64 = 0.75;
 const MAX_STAT: f64 = 1_000_000.0;
+/// A Simplified Chinese client's digits fit the thin shapes this well (data/scan/labelDigitsThin.json).
+const THIN_MIN: f64 = 0.8;
 
 /// JavaScript's Number() of a string of digits: "" is 0, anything else not a number is NaN.
 pub(crate) fn js_number(s: &str) -> f64 {
@@ -207,13 +211,36 @@ fn num(x: f64) -> String {
     format!("{}", x as i64)
 }
 
-/// `own`: this port's fixes, an empty tank's red glow taken for empty and the name's colour taken from its text alone.
+fn thin_digits() -> &'static IndexMap<String, Vec<Vec<f64>>> {
+    static THIN: OnceLock<IndexMap<String, Vec<Vec<f64>>>> = OnceLock::new();
+    THIN.get_or_init(|| serde_json::from_str(include_str!("../../../data/scan/labelDigitsThin.json")).expect("labelDigitsThin.json"))
+}
+
+/// The total and Activity × Quantity by a Chinese client's thinner digits, where those multiply to the total: at
+/// its wider digits a label can reach a mark on the band beside it, read as one digit more at either end.
+fn by_thin_digits(img: &Img, g: &[f32], l: &Layout, i: usize) -> Option<(String, String)> {
+    let total = read_text(img, g, &l.total_band[i], TextKind::Label, thin_digits()).filter(|t| t.score >= THIN_MIN)?;
+    let aq = read_text(img, g, &l.aq_band[i], TextKind::Label, thin_digits()).filter(|t| t.score >= THIN_MIN)?;
+    let trims = |t: &str| [t.to_string(), t.chars().skip(1).collect::<String>(), t.chars().take(t.chars().count().saturating_sub(1)).collect::<String>()];
+    let (totals, aqs) = (trims(&total.text), trims(&aq.text));
+    totals.iter().find_map(|t| aqs.iter().find(|a| stats(Some(t), Some(a)).2).map(|a| (t.clone(), a.clone())))
+}
+
+fn numbers_multiply(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData) -> bool {
+    let refs = &data.digits["label"];
+    let (total, aq) = (read_text(img, g, &l.total_band[i], TextKind::Label, refs), read_text(img, g, &l.aq_band[i], TextKind::Label, refs));
+    stats(total.as_ref().map(|t| t.text.as_str()), aq.as_ref().map(|t| t.text.as_str())).2 || by_thin_digits(img, g, l, i).is_some()
+}
+
+/// `own`: this port's fixes, an empty tank's red glow taken for empty, the name's colour taken from its text alone and
+/// a Chinese client's thinner digits.
 pub fn read_tank(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData, own: bool) -> TankRead {
     let mut fields = Fields::new();
     let rgb = brightest(img, &l.name_band[i]);
     // Math.max(...rgb) < NAME_MIN, where a NaN (a band off the picture) makes it false
     let max = if rgb.iter().any(|v| v.is_nan()) { f64::NAN } else { rgb[0].max(rgb[1]).max(rgb[2]) };
-    if max < NAME_MIN || (own && empty_glow(rgb)) {
+    // a red flare can light a tank's band as an empty tank's glow does: numbers that multiply say it holds a monster
+    if max < NAME_MIN || (own && empty_glow(rgb) && !numbers_multiply(img, g, l, i, data)) {
         fields.insert(format!("tank{i}.empty"), FieldRead::sure(true));
         return TankRead { monster: None, fields, debug: None };
     }
@@ -227,7 +254,8 @@ pub fn read_tank(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData, ow
     let total = read_text(img, g, &l.total_band[i], TextKind::Label, refs);
     let aq = read_text(img, g, &l.aq_band[i], TextKind::Label, refs);
     let mut st = stats(total.as_ref().map(|t| t.text.as_str()), aq.as_ref().map(|t| t.text.as_str()));
-    let fix = if !st.2 { if let (Some(t), Some(a)) = (&total, &aq) { reconcile(&t.alts, &a.alts) } else { None } } else { None };
+    let thin = if !st.2 && own { by_thin_digits(img, g, l, i) } else { None };
+    let fix = thin.or_else(|| if !st.2 { if let (Some(t), Some(a)) = (&total, &aq) { reconcile(&t.alts, &a.alts) } else { None } } else { None });
     if let Some((t, a)) = &fix {
         st = stats(Some(t), Some(a));
     }
