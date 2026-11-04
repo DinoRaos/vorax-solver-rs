@@ -7,7 +7,7 @@ use vorax::advisor::{self, Best, ScreenState};
 /// The recorded traces were made with tli-vorax-simulator's linear board value (7b4c9ba), not the trees the program
 /// ships: every test plays with that one.
 fn linear_board_value() {
-    let _ = vorax::data::use_model(Some(include_str!("../../../fixtures/boardValue-linear.json")));
+    let _ = vorax::data::use_recorded_odds(Some(include_str!("../../../fixtures/boardValue-linear.json")));
     assert!(matches!(vorax::data().model, Some(vorax::data::ValueModel::Rounds { .. })), "the tests need the linear board value");
 }
 
@@ -31,4 +31,14 @@ fn the_holiest_water_is_simulated() {
     assert!(!advisor::is_always_take("The Holiest Water"));
     assert!(advisor::is_always_take("Ritual Holy Water: Flagellation"));
     assert!(advisor::is_always_take("Xenopanacea: Brood"));
+}
+
+#[test]
+fn a_dissection_is_always_the_advice() {
+    linear_board_value();
+    for name in ["Dissection Infusion: Morbid Corpse", "Dissection I: Vermectomy", "Dissection II: Daemonectomy", "Dissection III: Craniotomy", "Dissection Infusion: Intact Skeleton"] {
+        let a = advisor::advise(&board(&[name, "Mutagenic Powder", "Bewitching Tincture", "Xeno-Hormone"]), 2, false, false);
+        assert!(matches!(&a.best, Best::Card(r) if r.index == 0), "{name}: {:?}", a.best);
+        assert!(a.unknown.is_empty());
+    }
 }

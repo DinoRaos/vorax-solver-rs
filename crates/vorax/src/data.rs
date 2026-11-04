@@ -136,6 +136,8 @@ pub struct Data {
     pub box_offer: [f64; 256],
     pub instrument_offer: [f64; 256],
     pub spawn_rarity: [f64; 4],
+    /// the chance a game starts with four tanks rather than three; none: an even draw, as upstream's data has it
+    pub start_four: Option<f64>,
     pub model: Option<ValueModel>,
     /// a tree model's trees packed for walking
     pub forest: Option<Forest>,
@@ -205,11 +207,28 @@ struct RawInstrumentOffer {
 /// The game data this build was compiled with (game.json).
 const EMBEDDED_GAME: &str = include_str!("../../../data/game.json");
 const EMBEDDED_VALUE: &str = include_str!("../../../data/boardValue.json");
+/// What real games do where they differ from `EMBEDDED_GAME`: read off recorded games with the fixed reader (Nov 4,
+/// 2026: 152 starting tanks of 50 games). Card offers matched within chance, so they stay.
+const REAL_ODDS: &str = include_str!("../../../data/realOdds.json");
 
 impl Data {
     /// The data this build was compiled with.
     pub fn embedded() -> Result<Data, String> {
-        Data::parse(EMBEDDED_GAME, Some(EMBEDDED_VALUE))
+        Data::parse(EMBEDDED_GAME, Some(EMBEDDED_VALUE)).map(Data::with_real_odds)
+    }
+
+    fn with_real_odds(mut self) -> Data {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Real {
+            spawn_rarity: HashMap<String, f64>,
+            start_four: f64,
+        }
+        let real: Real = serde_json::from_str(REAL_ODDS).expect("realOdds.json");
+        let spawn = |r: &str| real.spawn_rarity.get(r).copied().unwrap_or(0.0);
+        self.spawn_rarity = [spawn("normal"), spawn("magic"), spawn("rare"), spawn("boss")];
+        self.start_four = Some(real.start_four);
+        self
     }
 
     pub fn parse(game: &str, board_value: Option<&str>) -> Result<Data, String> {
@@ -327,6 +346,7 @@ impl Data {
             box_offer,
             instrument_offer,
             spawn_rarity: [spawn("normal"), spawn("magic"), spawn("rare"), spawn("boss")],
+            start_four: None,
             forest: match &model {
                 Some(ValueModel::Trees { base, trees }) => Some(Forest::pack(*base, trees)),
                 _ => None,
@@ -389,6 +409,12 @@ pub fn data() -> &'static Data {
 /// For training: the built-in game data with another board value (a model's JSON, or None for none, when boards
 /// are judged by their score). Only before the first `data()` call.
 pub fn use_model(board_value: Option<&str>) -> Result<(), String> {
+    let d = Data::parse(EMBEDDED_GAME, Some(board_value.unwrap_or("null")))?.with_real_odds();
+    DATA.set(d).map_err(|_| "game data already loaded".to_string())
+}
+
+/// For replaying recorded traces: as `use_model`, with the odds they were recorded under (upstream's, Oct 22, 2026).
+pub fn use_recorded_odds(board_value: Option<&str>) -> Result<(), String> {
     let d = Data::parse(EMBEDDED_GAME, Some(board_value.unwrap_or("null")))?;
     DATA.set(d).map_err(|_| "game data already loaded".to_string())
 }

@@ -346,7 +346,7 @@ mod tests {
     /// The features summed against a round's weights give what `weighted` gives, on boards from whole games.
     #[test]
     fn features_sum_to_the_board_value() {
-        let _ = crate::data::use_model(Some(include_str!("../../../fixtures/boardValue-linear.json")));
+        let _ = crate::data::use_recorded_odds(Some(include_str!("../../../fixtures/boardValue-linear.json")));
         let d = data();
         let Some(ValueModel::Rounds { rounds }) = &d.model else { panic!("no linear model") };
         assert_eq!(rounds[0].len(), feature_count(d));
