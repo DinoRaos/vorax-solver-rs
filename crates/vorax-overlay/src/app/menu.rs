@@ -3,7 +3,8 @@
 //! the other rows close it. Clicking elsewhere or Esc closes it too. Its choices go to the overlay window as
 //! WM_COMMAND, with the ids window.rs answers.
 
-use crate::draw::{measure, paint, rgba, rounded, text, Fonts, ACCENTS, GOLD, GOLD_DIM};
+use crate::draw::{chinese_labels, label_glyph, measure, paint, rgba, rounded, text, Fonts, ACCENTS, GOLD, GOLD_DIM};
+use crate::i18n::{t, LANGS};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tiny_skia::{FillRule, PathBuilder, Pixmap, Stroke, Transform};
@@ -17,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone)]
 pub enum Row {
-    /// the title, with a status line under it (the odds in use)
+    /// the title, with a status line under it
     Header { title: String, status: String },
     /// a line of text
     Text(String),
@@ -38,6 +39,8 @@ pub enum Row {
     Levels { base: u32, level: i32, hint: fn(i32) -> String },
     /// the marks' colour, as swatches; `base` + index is the command
     Colors { base: u32, selected: usize },
+    /// the language shown, as five buttons; `base` + index is the command
+    Languages { base: u32, selected: usize },
 }
 
 struct Menu {
@@ -69,6 +72,7 @@ fn height(r: &Row) -> f32 {
         Row::Action { .. } | Row::Switch { .. } => 34.0,
         Row::Levels { .. } => 48.0,
         Row::Colors { .. } => 40.0,
+        Row::Languages { .. } => 66.0,
         Row::Text(_) => 22.0,
         Row::Lines(l) => 8.0 + l.iter().map(|t| if t.is_empty() { 8.0 } else { 18.0 }).sum::<f32>(),
         Row::Progress(_) => 22.0,
@@ -119,6 +123,17 @@ fn swatches() -> (Vec<f32>, f32) {
     let left = W - 14.0 - n * size - (n - 1.0) * gap;
     ((0..ACCENTS.len()).map(|i| left + i as f32 * (size + gap)).collect(), size)
 }
+
+/// The language buttons' left edges and their width and height, and how far under the row's top they start.
+fn language_buttons() -> (Vec<f32>, f32, f32, f32) {
+    let (gap, left) = (6.0, 14.0);
+    let n = LANGS.len() as f32;
+    let width = (W - 2.0 * left - (n - 1.0) * gap) / n;
+    ((0..LANGS.len()).map(|i| left + i as f32 * (width + gap)).collect(), width, 28.0, 30.0)
+}
+
+/// The languages by their names, in the language shown.
+const LANGUAGE_NAMES: [&str; 5] = ["English", "German", "Russian", "Simplified Chinese", "Traditional Chinese"];
 
 fn render(m: &Menu) -> Pixmap {
     let s = m.s;
@@ -231,8 +246,8 @@ fn render(m: &Menu) -> Pixmap {
             Row::Colors { selected, .. } => {
                 let under = m.hover.and_then(|h| if h.0 == i { h.1 } else { None });
                 let name = ACCENTS[under.map_or(*selected, |u| u as usize).min(ACCENTS.len() - 1)].0;
-                text(&mut pm, &m.fonts.regular, "Marker colour", 13.5 * s, ox + 16.0 * s, mid - 1.0 * s, light, 1.0);
-                text(&mut pm, &m.fonts.regular, name, 11.5 * s, ox + 16.0 * s, mid + 13.0 * s, dim, 1.0);
+                text(&mut pm, &m.fonts.regular, t("Marker colour"), 13.5 * s, ox + 16.0 * s, mid - 1.0 * s, light, 1.0);
+                text(&mut pm, &m.fonts.regular, t(name), 11.5 * s, ox + 16.0 * s, mid + 13.0 * s, dim, 1.0);
                 let (xs, size) = swatches();
                 for (k, bx) in xs.iter().enumerate() {
                     let (cxp, r) = (ox + (bx + size / 2.0) * s, size * s / 2.0);
@@ -245,6 +260,40 @@ fn render(m: &Menu) -> Pixmap {
                     }
                     if let Some(p) = PathBuilder::from_circle(cxp, mid, r - 1.0 * s) {
                         pm.fill_path(&p, &paint(rgba(cr, cg, cb, 1.0)), FillRule::Winding, Transform::identity(), None);
+                    }
+                }
+            }
+            Row::Languages { selected, .. } => {
+                let under = m.hover.and_then(|h| if h.0 == i { h.1 } else { None });
+                text(&mut pm, &m.fonts.regular, t("Language"), 13.5 * s, ox + 16.0 * s, y0 + 21.0 * s, light, 1.0);
+                let name = t(LANGUAGE_NAMES[under.map_or(*selected, |u| u as usize).min(LANGS.len() - 1)]);
+                let nw = measure(&m.fonts.regular, name, 11.5 * s);
+                text(&mut pm, &m.fonts.regular, name, 11.5 * s, ox + cw - 16.0 * s - nw, y0 + 21.0 * s, dim, 1.0);
+                let (xs, bw, bh, top) = language_buttons();
+                let px = 13.0 * s;
+                for (k, bx) in xs.iter().enumerate() {
+                    let (x, y) = (ox + bx * s, y0 + top * s);
+                    let on = k == *selected;
+                    if let Some(p) = rounded(x, y, bw * s, bh * s, 7.0 * s) {
+                        let (r, g, b) = GOLD;
+                        let a = if on { 0.22 } else if under == Some(k as i32) { 0.12 } else { 0.05 };
+                        pm.fill_path(&p, &paint(rgba(r, g, b, a)), FillRule::Winding, Transform::identity(), None);
+                        if on {
+                            pm.stroke_path(&p, &paint(rgba(r, g, b, 0.8)), &Stroke { width: 1.2 * s, ..Default::default() }, Transform::identity(), None);
+                        }
+                    }
+                    let label = LANGS[k].1;
+                    let colour = if on { light } else { dim };
+                    let base = y + (bh * s + px * 0.72) / 2.0;
+                    let drawn = label.chars().next().filter(|c| !c.is_ascii()).and_then(|c| chinese_labels(px)?.iter().find(|g| g.0 == c));
+                    match drawn {
+                        Some((_, g, cov)) => label_glyph(&mut pm, g, cov, x + (bw * s - g.width as f32) / 2.0, base, colour),
+                        None => {
+                            // no Chinese font in Windows: the languages stay apart by these
+                            let shown = if label.is_ascii() { label } else if k == 3 { "ZS" } else { "ZT" };
+                            let lw = measure(&m.fonts.regular, shown, px);
+                            text(&mut pm, &m.fonts.regular, shown, px, x + (bw * s - lw) / 2.0, base, colour, 1.0);
+                        }
                     }
                 }
             }
@@ -319,6 +368,10 @@ fn hit(m: &Menu, x: f32, y: f32) -> Option<(usize, Option<i32>)> {
             let (xs, size) = swatches();
             Some((i, xs.iter().position(|bx| cx >= *bx - 3.0 && cx < bx + size + 3.0).map(|k| k as i32)))
         }
+        Row::Languages { .. } => {
+            let (xs, width, ..) = language_buttons();
+            Some((i, xs.iter().position(|bx| cx >= *bx && cx < bx + width).map(|k| k as i32)))
+        }
         _ => None,
     }
 }
@@ -330,6 +383,33 @@ fn redraw(m: &Menu) {
         let _ = GetWindowRect(m.hwnd, &mut r);
         put(m.hwnd, r.left, r.top, pm.width() as i32, pm.height() as i32, pm.data());
     }
+}
+
+/// Where a paragraph may break, each piece with whether a space goes before it: at spaces, and between Chinese
+/// characters, which have none.
+fn pieces(para: &str) -> Vec<(String, bool)> {
+    let wide = |c: char| ('\u{2E80}'..='\u{9FFF}').contains(&c) || ('\u{F900}'..='\u{FAFF}').contains(&c) || ('\u{FF00}'..='\u{FFEF}').contains(&c);
+    let mut out = Vec::new();
+    for word in para.split_whitespace() {
+        let mut spaced = true;
+        let mut run = String::new();
+        for c in word.chars() {
+            if wide(c) {
+                if !run.is_empty() {
+                    out.push((std::mem::take(&mut run), spaced));
+                    spaced = false;
+                }
+                out.push((c.to_string(), spaced));
+                spaced = false;
+            } else {
+                run.push(c);
+            }
+        }
+        if !run.is_empty() {
+            out.push((run, spaced));
+        }
+    }
+    out
 }
 
 /// `t` in lines that fit the card (12.5 px text), its line breaks kept; at most `max` lines, the last ending in "…".
@@ -344,10 +424,10 @@ pub fn wrap(fonts: &Fonts, t: &str, max: usize) -> Vec<String> {
             continue;
         }
         let mut line = String::new();
-        for word in para.split_whitespace() {
-            let next = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+        for (word, spaced) in pieces(para) {
+            let next = if line.is_empty() { word.clone() } else if spaced { format!("{line} {word}") } else { format!("{line}{word}") };
             if measure(&fonts.regular, &next, 12.5) > room && !line.is_empty() {
-                out.push(std::mem::replace(&mut line, word.to_string()));
+                out.push(std::mem::replace(&mut line, word));
             } else {
                 line = next;
             }
@@ -492,6 +572,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         redraw(m);
                         Some((m.owner, id, false))
                     }
+                    // the rows are built in the language shown: the card gets new ones where it stands
+                    Row::Languages { base, .. } => Some((m.owner, *base + level? as u32, false)),
                     Row::Action { id, .. } => Some((m.owner, *id, true)),
                     Row::Buttons { primary, secondary } => match level? {
                         0 => Some((m.owner, primary.0, true)),

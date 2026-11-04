@@ -186,6 +186,8 @@ pub fn note(msg: &str) {
     }
 }
 
+use crate::i18n::Lang;
+
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Settings {
     /// Intern Shelley level: sets the instrument rerolls a game starts with
@@ -197,11 +199,24 @@ pub struct Settings {
     /// the marks' colour: an index into draw::ACCENTS
     #[serde(default)]
     pub accent: usize,
+    /// the warnings about cards not read: their dashed outlines and the line under the pill
+    #[serde(default = "on")]
+    pub warnings: bool,
+    /// the language shown
+    #[serde(default)]
+    pub language: Lang,
+    /// the reminder that translations are a machine's has been shown
+    #[serde(default)]
+    pub translation_notice: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { shelley: 6, shown: true, ocr: true, accent: 0 }
+        Settings { shelley: 6, shown: true, ocr: true, accent: 0, warnings: true, language: Lang::En, translation_notice: false }
     }
 }
 

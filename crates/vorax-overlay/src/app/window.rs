@@ -6,6 +6,7 @@ use super::sys::{client_rect, find_game_window, foreground, note, Hwnd, Settings
 use super::menu::{put, wrap, Row};
 use super::update::{self, Release};
 use crate::draw::{render, Fonts, Plan};
+use crate::i18n::{t, tf, Lang, LANGS};
 use std::rc::Rc;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -81,6 +82,9 @@ const MENU_QUIT: u32 = 13;
 const MENU_SHELLEY: u32 = 20;
 /// the marks' colours are MENU_ACCENT + their index in draw::ACCENTS
 const MENU_ACCENT: u32 = 40;
+/// the languages are MENU_LANGUAGE + their index in i18n::LANGS
+const MENU_LANGUAGE: u32 = 50;
+const MENU_WARNINGS: u32 = 14;
 const MENU_LATER: u32 = 16;
 const MENU_OCR_HELP: u32 = 15;
 const MENU_LOG_HELP: u32 = 17;
@@ -234,9 +238,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         ToUi::UpdateFailed(e) => {
                             s.updating = None;
                             note(&format!("update failed: {e}"));
-                            let mut rows = vec![Row::Header { title: "Update failed".into(), status: format!("The overlay keeps v{}", update::current()) }];
+                            let mut rows = vec![Row::Header { title: t("Update failed").into(), status: tf("The overlay keeps v{}", &[&update::current()]) }];
                             rows.push(Row::Lines(wrap(&s.fonts, &e, 6)));
-                            rows.push(Row::Buttons { primary: (MENU_LATER, "OK".into()), secondary: None });
+                            rows.push(Row::Buttons { primary: (MENU_LATER, t("OK").into()), secondary: None });
                             if !super::menu::refresh(rows.clone()) {
                                 super::menu::notify(s.hwnd, rows, s.fonts.clone());
                             }
@@ -323,59 +327,64 @@ unsafe fn quit(hwnd: HWND) {
 
 fn rerolls_hint(level: i32) -> String {
     let n = crate::pipeline::shelley_rerolls(level);
-    format!("{n} instrument reroll{}", if n == 1 { "" } else { "s" })
+    tf("Instrument rerolls: {}", &[&n])
 }
 
 /// Opens the tray menu (menu.rs), with the overlay's state as it is now.
 fn tray_menu(hwnd: HWND) {
-    let Some((rows, fonts)) = with_state(|s| {
+    let Some((rows, fonts)) = with_state(|s| (tray_rows(s), s.fonts.clone())) else {
+        return;
+    };
+    super::menu::open(hwnd, rows, fonts);
+}
+
+/// The tray menu's rows, in the language shown.
+fn tray_rows(s: &State) -> Vec<Row> {
         let status = match &s.update {
-            Some(r) => format!("v{} · update available: v{}", update::current(), r.version),
-            None => format!("v{} · odds of {}", update::current(), vorax::data().odds),
+            Some(r) => tf("v{} · update available: v{}", &[&update::current(), &r.version]),
+            None => format!("v{}", update::current()),
         };
         let mut rows = vec![Row::Header { title: "Vorax overlay".into(), status }];
         if let Some(r) = &s.update {
             let label = match s.updating {
-                Some(p) => format!("Updating to v{}… {:.0}%", r.version, p * 100.0),
-                None => format!("Update to v{}", r.version),
+                Some(p) => tf("Updating to v{}… {}%", &[&r.version, &format!("{:.0}", p * 100.0)]),
+                None => tf("Update to v{}", &[&r.version]),
             };
-            rows.push(Row::Action { id: MENU_UPDATE, label, shortcut: "what's new".into() });
+            rows.push(Row::Action { id: MENU_UPDATE, label, shortcut: t("what's new").into() });
         }
         match s.game_log {
-            Some(GameLog::On) => rows.push(Row::Text("Game log on: boards are read by themselves".into())),
+            Some(GameLog::On) => rows.push(Row::Text(t("Game log on: boards are read by themselves").into())),
             Some(GameLog::Off) => {
-                rows.push(Row::Warn("Game log off: boards aren't read by themselves".into()));
-                rows.push(Row::Action { id: MENU_LOG_HELP, label: "How to turn the game's log on".into(), shortcut: String::new() });
+                rows.push(Row::Warn(t("Game log off: boards aren't read by themselves").into()));
+                rows.push(Row::Action { id: MENU_LOG_HELP, label: t("How to turn the game's log on").into(), shortcut: String::new() });
             }
             Some(GameLog::Missing) => {
-                rows.push(Row::Warn("The game's log (UE_game.log) wasn't found".into()));
-                rows.push(Row::Action { id: MENU_LOG_HELP, label: "What to do".into(), shortcut: String::new() });
+                rows.push(Row::Warn(t("The game's log (UE_game.log) wasn't found").into()));
+                rows.push(Row::Action { id: MENU_LOG_HELP, label: t("What to do").into(), shortcut: String::new() });
             }
-            Some(GameLog::Checking) => rows.push(Row::Text("Game log: checking…".into())),
-            Some(GameLog::NoGame) | None => rows.push(Row::Text("Game log: waiting for the game".into())),
+            Some(GameLog::Checking) => rows.push(Row::Text(t("Game log: checking…").into())),
+            Some(GameLog::NoGame) | None => rows.push(Row::Text(t("Game log: waiting for the game").into())),
         }
         // the game's card names are English: another language's text reader "corrects" words of them
         if let Some(l) = s.ocr.as_ref().filter(|l| !l.as_deref().is_some_and(|l| l.starts_with("en"))) {
             rows.push(Row::Warn(match l {
-                Some(l) => format!("Card names read with the {l} text reader"),
-                None => "No Windows text reader: cards read by their pictures".into(),
+                Some(l) => tf("Card names read with the {} text reader", &[l]),
+                None => t("No Windows text reader: cards read by their pictures").into(),
             }));
-            rows.push(Row::Action { id: MENU_OCR_HELP, label: "Add English text recognition".into(), shortcut: "reads better".into() });
+            rows.push(Row::Action { id: MENU_OCR_HELP, label: t("Add English text recognition").into(), shortcut: t("reads better").into() });
         }
         rows.push(Row::Separator);
-        rows.push(Row::Switch { id: MENU_TOGGLE, label: "Show overlay".into(), on: s.settings.shown });
-        rows.push(Row::Action { id: MENU_SNAP, label: "Read the board now".into(), shortcut: "Ctrl+Alt+X".into() });
+        rows.push(Row::Switch { id: MENU_TOGGLE, label: t("Show overlay").into(), on: s.settings.shown });
+        rows.push(Row::Switch { id: MENU_WARNINGS, label: t("Warn about unread cards").into(), on: s.settings.warnings });
+        rows.push(Row::Action { id: MENU_SNAP, label: t("Read the board now").into(), shortcut: "Ctrl+Alt+X".into() });
         rows.push(Row::Levels { base: MENU_SHELLEY, level: s.settings.shelley, hint: rerolls_hint });
         rows.push(Row::Colors { base: MENU_ACCENT, selected: s.settings.accent });
+        rows.push(Row::Languages { base: MENU_LANGUAGE, selected: LANGS.iter().position(|l| l.0 == s.settings.language).unwrap_or(0) });
         rows.push(Row::Separator);
-        rows.push(Row::Action { id: MENU_LOG, label: "Your runs".into(), shortcut: "the log".into() });
+        rows.push(Row::Action { id: MENU_LOG, label: t("Your runs").into(), shortcut: t("the log").into() });
         rows.push(Row::Separator);
-        rows.push(Row::Action { id: MENU_QUIT, label: "Quit".into(), shortcut: "Ctrl+Alt+Q".into() });
-        (rows, s.fonts.clone())
-    }) else {
-        return;
-    };
-    super::menu::open(hwnd, rows, fonts);
+        rows.push(Row::Action { id: MENU_QUIT, label: t("Quit").into(), shortcut: "Ctrl+Alt+Q".into() });
+        rows
 }
 
 /// What to do when the game's log has no moves in it: the in-game switch, step by step. `by_tray`: shown by
@@ -383,22 +392,20 @@ fn tray_menu(hwnd: HWND) {
 fn log_card(s: &State, by_tray: bool) {
     let rows = if s.game_log == Some(GameLog::Missing) {
         vec![
-            Row::Header { title: "Game log not found".into(), status: "Boards aren't read by themselves".into() },
-            Row::Text("The overlay looks for UE_game.log in the".into()),
-            Row::Text("game's Saved\\Logs folder. Start the game,".into()),
-            Row::Text("or start the overlay with --log <path>.".into()),
-            Row::Text("Meanwhile Ctrl+Alt+X reads the board.".into()),
-            Row::Buttons { primary: (MENU_LATER, "OK".into()), secondary: None },
+            Row::Header { title: t("Game log not found").into(), status: t("Boards aren't read by themselves").into() },
+            Row::Lines(wrap(&s.fonts, t("The overlay looks for UE_game.log in the game's Saved\\Logs folder. Start the game, or start the overlay with --log <path>."), 6)),
+            Row::Text(t("Meanwhile Ctrl+Alt+X reads the board.").into()),
+            Row::Buttons { primary: (MENU_LATER, t("OK").into()), secondary: None },
         ]
     } else {
         vec![
-            Row::Header { title: "Turn the game's log on".into(), status: "Until then boards aren't read by themselves".into() },
-            Row::Text("1.  In the game, press Esc".into()),
-            Row::Text("2.  Open Account Related".into()),
-            Row::Text("3.  Click Enable Log".into()),
-            Row::Text("4.  Log out and back in".into()),
-            Row::Text("Meanwhile Ctrl+Alt+X reads the board.".into()),
-            Row::Buttons { primary: (MENU_LATER, "OK".into()), secondary: None },
+            Row::Header { title: t("Turn the game's log on").into(), status: t("Until then boards aren't read by themselves").into() },
+            Row::Text(t("1.  In the game, press Esc").into()),
+            Row::Text(t("2.  Open Account Related").into()),
+            Row::Text(t("3.  Click Enable Log").into()),
+            Row::Text(t("4.  Log out and back in").into()),
+            Row::Text(t("Meanwhile Ctrl+Alt+X reads the board.").into()),
+            Row::Buttons { primary: (MENU_LATER, t("OK").into()), secondary: None },
         ]
     };
     if by_tray {
@@ -413,8 +420,8 @@ fn update_offer(s: &State) {
     let Some(r) = &s.update else { return };
     note(&format!("update available: v{} (this is v{})", r.version, update::current()));
     let rows = vec![
-        Row::Header { title: "Update available".into(), status: format!("v{} is out · you have v{}", r.version, update::current()) },
-        Row::Buttons { primary: (MENU_UPDATE, "What's new".into()), secondary: Some((MENU_LATER, "Later".into())) },
+        Row::Header { title: t("Update available").into(), status: tf("v{} is out · you have v{}", &[&r.version, &update::current()]) },
+        Row::Buttons { primary: (MENU_UPDATE, t("What's new").into()), secondary: Some((MENU_LATER, t("Later").into())) },
     ];
     super::menu::notify(s.hwnd, rows, s.fonts.clone());
 }
@@ -426,10 +433,10 @@ fn whats_new(s: &State) {
         return super::menu::open(s.hwnd, download_rows(s), s.fonts.clone());
     }
     let rows = vec![
-        Row::Header { title: format!("What's new in v{}", r.version), status: format!("You have v{}", update::current()) },
+        Row::Header { title: tf("What's new in v{}", &[&r.version]), status: tf("You have v{}", &[&update::current()]) },
         Row::Lines(wrap(&s.fonts, &r.notes, 18)),
-        Row::Action { id: MENU_RELEASE_PAGE, label: "The release on GitHub".into(), shortcut: "open".into() },
-        Row::Buttons { primary: (MENU_UPDATE_NOW, "Update now".into()), secondary: Some((MENU_LATER, "Later".into())) },
+        Row::Action { id: MENU_RELEASE_PAGE, label: t("The release on GitHub").into(), shortcut: t("open").into() },
+        Row::Buttons { primary: (MENU_UPDATE_NOW, t("Update now").into()), secondary: Some((MENU_LATER, t("Later").into())) },
     ];
     super::menu::open(s.hwnd, rows, s.fonts.clone());
 }
@@ -438,9 +445,9 @@ fn whats_new(s: &State) {
 fn download_rows(s: &State) -> Vec<Row> {
     let (v, p) = (s.update.as_ref().map_or(String::new(), |r| r.version.clone()), s.updating.unwrap_or(0.0));
     vec![
-        Row::Header { title: format!("Updating to v{v}"), status: format!("Downloading from github.com/{}", update::REPO) },
+        Row::Header { title: tf("Updating to v{}", &[&v]), status: tf("Downloading from github.com/{}", &[&update::REPO]) },
         Row::Progress(p),
-        Row::Text(format!("{:.0}% · then it checks the file and restarts", p * 100.0)),
+        Row::Text(tf("{}% · then it checks the file and restarts", &[&format!("{:.0}", p * 100.0)])),
     ]
 }
 
@@ -484,6 +491,14 @@ unsafe fn command(hwnd: HWND, id: u32) {
         MENU_TOGGLE => {
             with_state(toggle);
         }
+        MENU_WARNINGS => {
+            with_state(|s| {
+                s.settings.warnings = !s.settings.warnings;
+                s.settings.save();
+                s.placed = None;
+                follow(s);
+            });
+        }
         MENU_SNAP => {
             with_state(|s| s.tx.send(ToWorker::Snap).ok());
         }
@@ -491,22 +506,16 @@ unsafe fn command(hwnd: HWND, id: u32) {
         MENU_OCR_HELP => {
             with_state(|s| {
                 let rows = vec![
-                    Row::Header { title: "English text recognition".into(), status: "Card names are read more reliably".into() },
-                    Row::Text("The game's card names are English: Windows".into()),
-                    Row::Text("reads them best with its English text".into()),
-                    Row::Text("recognition. Windows Settings → Time &".into()),
-                    Row::Text("language → Language & region → Add a".into()),
-                    Row::Text("language → English (United States).".into()),
+                    Row::Header { title: t("English text recognition").into(), status: t("Card names are read more reliably").into() },
+                    Row::Lines(wrap(&s.fonts, t("With the game in English, Windows reads card names best with its English text recognition. Windows Settings → Time & language → Language & region → Add a language → English (United States)."), 8)),
                     Row::Text("".into()),
-                    Row::Text("Or, in PowerShell as administrator:".into()),
+                    Row::Text(t("Or, in PowerShell as administrator:").into()),
                     Row::Text("Add-WindowsCapability -Online -Name".into()),
                     Row::Text("  Language.OCR~~~en-US~0.0.1.0".into()),
-                    Row::Text("Never paste a command into PowerShell you".into()),
-                    Row::Text("don't understand. This one only adds Windows'".into()),
-                    Row::Text("own English text recognition.".into()),
+                    Row::Lines(wrap(&s.fonts, t("Never paste a command into PowerShell you don't understand. This one only adds Windows' own English text recognition."), 6)),
                     Row::Text("".into()),
-                    Row::Text("Then start the overlay again.".into()),
-                    Row::Buttons { primary: (MENU_LATER, "OK".into()), secondary: None },
+                    Row::Text(t("Then start the overlay again.").into()),
+                    Row::Buttons { primary: (MENU_LATER, t("OK").into()), secondary: None },
                 ];
                 super::menu::open(s.hwnd, rows, s.fonts.clone());
             });
@@ -533,6 +542,26 @@ unsafe fn command(hwnd: HWND, id: u32) {
         MENU_QUIT => quit(hwnd),
         c if (MENU_SHELLEY + 1..=MENU_SHELLEY + 6).contains(&c) => {
             with_state(|s| set_shelley(s, (c - MENU_SHELLEY) as i32));
+        }
+        c if (MENU_LANGUAGE..MENU_LANGUAGE + LANGS.len() as u32).contains(&c) => {
+            with_state(|s| {
+                s.settings.language = LANGS[(c - MENU_LANGUAGE) as usize].0;
+                crate::i18n::set(s.settings.language);
+                let notice = s.settings.language != Lang::En && !s.settings.translation_notice;
+                s.settings.translation_notice |= notice;
+                s.settings.save();
+                let rows = if notice {
+                    let [title, status, line] = crate::i18n::NOTICE;
+                    vec![
+                        Row::Header { title: t(title).into(), status: t(status).into() },
+                        Row::Lines(wrap(&s.fonts, t(line), 6)),
+                        Row::Buttons { primary: (MENU_LATER, t("OK").into()), secondary: None },
+                    ]
+                } else {
+                    tray_rows(s)
+                };
+                super::menu::refresh(rows);
+            });
         }
         c if (MENU_ACCENT..MENU_ACCENT + crate::draw::ACCENTS.len() as u32).contains(&c) => {
             with_state(|s| {
@@ -580,6 +609,9 @@ fn draw(s: &State, (x, y, w, h): (i32, i32, i32, i32)) {
     let (fw, fh) = s.frame;
     let (sx, sy) = if fw > 0 && fh > 0 { (w as f64 / fw as f64, h as f64 / fh as f64) } else { (1.0, 1.0) };
     let mut p = if s.busy { plan.dimmed() } else { plan.clone() };
+    if !s.settings.warnings {
+        p = p.quiet();
+    }
     if let Some((c, cw, ch)) = &mut p.card {
         c.cx *= sx;
         c.cy *= sy;

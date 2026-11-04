@@ -255,7 +255,7 @@ fn read(capturer: &Capturer, ocr: Option<&Ocr>, pipe: &mut Pipeline, trigger: Op
     let animating = matches!(outcome, Outcome::Animating);
     match outcome {
         Outcome::Advice { reading, advice, plan, read_ms } => {
-            let mv = plan.pill.as_ref().map_or("(nothing to advise)".to_string(), |p| format!("{} · {}", p.main, p.sub));
+            let mv = plan.log.clone().unwrap_or_else(|| "(nothing to advise)".to_string());
             note(&format!(
                 "{} {}x{}: picture {grabbed} ms, read {read_ms:.0} ms, advice {} ms → {mv}; board {}",
                 trigger.unwrap_or("manual"),

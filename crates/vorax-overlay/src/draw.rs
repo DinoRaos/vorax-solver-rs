@@ -2,13 +2,15 @@
 //! glass of each tank to target, and one small pill with the move and how often it reaches 840k. Pure drawing into an RGBA
 //! picture, so it can be previewed on a saved frame without the game.
 
+use crate::i18n::{self, t, tf, Lang};
+use std::sync::OnceLock;
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
 use vorax::advisor::{Advice, Best, ScreenPhase, ScreenState};
 use vorax_scan::layout::{CardPos, Layout};
 use vorax_scan::pixels::Rect;
 use vorax_scan::reading::{Problem, Reading};
 
-/// The colour of what's said about a card not read for sure, apart from the marks' colours.
+/// The colour of what's said about a card not read, apart from the marks' colours.
 const WARNING: (u8, u8, u8) = (255, 176, 32);
 
 /// A card face in reference pixels (layout.ts CARD_FACE).
@@ -34,10 +36,12 @@ pub struct Plan {
     pub button: Option<Rect>,
     /// the glass of each tank to target
     pub tanks: Vec<Rect>,
-    /// the cards not read for sure, outlined apart from the advice
+    /// the cards not read, outlined apart from the advice
     pub doubts: Vec<(CardPos, f64, f64)>,
     /// what that means for the advice, under the pill
     pub warning: Option<String>,
+    /// the move for the debug log: in English whatever language is shown, as "Your runs" reads it back
+    pub log: Option<String>,
 }
 
 impl Plan {
@@ -53,28 +57,30 @@ impl Plan {
         p.warning = None;
         p
     }
+
+    /// The same without the warnings about cards not read.
+    pub fn quiet(&self) -> Plan {
+        let mut p = self.clone();
+        p.doubts.clear();
+        p.warning = None;
+        p
+    }
 }
 
-/// The warning for cards not read for sure (hand positions from 0): `left_out` aren't in the advice at all, `unsure`
-/// are in it by a guess, with what they were read as.
-fn warning_for(left_out: &[usize], unsure: &[(usize, String)]) -> Option<String> {
+/// The warning for cards not read (hand positions from 0), which the advice leaves out. Cards read without being
+/// sure of them aren't said: on five games in other languages and half the recorded English boards (Nov 5, 2026) 56
+/// of 57 such cards were right, and no card read for sure was wrong.
+fn warning_for(left_out: &[usize]) -> Option<String> {
     let cards = |l: &[usize]| l.iter().map(|j| (j + 1).to_string()).collect::<Vec<_>>().join(" + ");
-    let missing = match left_out {
+    match left_out {
         [] => None,
-        [_] => Some(format!("Card {} not read: the advice can't count it", cards(left_out))),
-        _ => Some(format!("Cards {} not read: the advice can't count them", cards(left_out))),
-    };
-    let guess = unsure.iter().map(|(j, n)| format!("Card {} may not be {n}", j + 1)).collect::<Vec<_>>().join(" · ");
-    match (missing, guess.is_empty()) {
-        (None, true) => None,
-        (Some(m), true) => Some(m),
-        (None, false) => Some(guess),
-        (Some(m), false) => Some(format!("{m} · {guess}")),
+        [_] => Some(tf("Card {} not read: the advice can't count it", &[&cards(left_out)])),
+        _ => Some(tf("Cards {} not read: the advice can't count them", &[&cards(left_out)])),
     }
 }
 
 fn pct(x: f64) -> String {
-    format!("{:.0}% reach {}k", x * 100.0, vorax::value::TARGET / 1000)
+    tf("{}% reach {}k", &[&format!("{:.0}", x * 100.0), &(vorax::value::TARGET / 1000)])
 }
 
 /// The hand positions the reading's names came from: unknown cards are left out of its hand.
@@ -92,6 +98,12 @@ fn slots(reading: &Reading, size: usize) -> Vec<usize> {
 
 /// The marks for this advice on this board. `l`: the layout of the screen the overlay covers.
 pub fn plan_for(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &Layout) -> Plan {
+    let mut plan = marks(advice, screen, reading, l);
+    plan.log = i18n::in_english(|| marks(advice, screen, reading, l)).pill.map(|p| format!("{} · {}", p.main, p.sub));
+    plan
+}
+
+fn marks(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &Layout) -> Plan {
     let mut plan = Plan::default();
     let size = reading.hand_ranks.as_ref().map(|r| r.len()).filter(|&n| n > 0).or(reading.hand_size).unwrap_or(3);
     let at = slots(reading, size);
@@ -102,10 +114,10 @@ pub fn plan_for(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &La
             let r = l.refresh;
             plan.button = Some(Rect::new(r.x - 0.35 * r.w, r.y - 0.45 * r.h, r.w * 1.7, r.h * 1.9));
             let sub = advice.refresh_end.map(|e| pct(e.reached)).unwrap_or_default();
-            plan.pill = Some(Pill { main: "Reroll".into(), sub, dim: false });
+            plan.pill = Some(Pill { main: t("Reroll").into(), sub, dim: false });
         }
         Best::Card(r) => {
-            let name = screen.hand.get(r.index).cloned().unwrap_or_else(|| format!("Card {}", r.index + 1));
+            let name = screen.hand.get(r.index).cloned().unwrap_or_else(|| tf("Card {}", &[&(r.index + 1)]));
             if let Some(&slot) = at.get(r.index) {
                 if let Some(c) = pos.get(slot) {
                     plan.card = Some((*c, CARD_W * l.k, CARD_H * l.k));
@@ -114,11 +126,11 @@ pub fn plan_for(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &La
             plan.tanks.extend(r.targets.iter().filter(|&&t| t < 6).map(|&t| l.tank_glass[t as usize]));
             let main = match r.targets.as_slice() {
                 [] => name,
-                [a] => format!("{name}  →  tank {}", a + 1),
-                ts => format!("{name}  →  tanks {}", ts.iter().map(|t| (t + 1).to_string()).collect::<Vec<_>>().join(" + ")),
+                [a] => tf("{}  →  tank {}", &[&name, &(a + 1)]),
+                ts => tf("{}  →  tanks {}", &[&name, &ts.iter().map(|t| (t + 1).to_string()).collect::<Vec<_>>().join(" + ")]),
             };
             let sub = match (&advice.note, r.end) {
-                (Some(_), _) => "always take it".into(),
+                (Some(_), _) => t("always take it").into(),
                 (None, Some(e)) => pct(e.reached),
                 (None, None) => String::new(),
             };
@@ -129,15 +141,13 @@ pub fn plan_for(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &La
         return Plan::default();
     }
     let left_out: Vec<usize> = (0..size).filter(|j| !at.contains(j)).collect();
-    let sure = |j: usize| reading.fields.get(&format!("hand{j}")).is_some_and(|f| f.sure);
-    let unsure: Vec<(usize, String)> = at.iter().zip(&screen.hand).filter(|(&j, _)| !sure(j)).map(|(&j, n)| (j, n.clone())).collect();
-    plan.doubts = left_out.iter().copied().chain(unsure.iter().map(|u| u.0)).filter_map(|j| pos.get(j)).map(|c| (*c, CARD_W * l.k, CARD_H * l.k)).collect();
-    plan.warning = warning_for(&left_out, &unsure);
+    plan.doubts = left_out.iter().filter_map(|&j| pos.get(j)).map(|c| (*c, CARD_W * l.k, CARD_H * l.k)).collect();
+    plan.warning = warning_for(&left_out);
     // no card read at all: nothing the advice says rests on the offer
     if at.is_empty() && !left_out.is_empty() {
         (plan.pill, plan.card, plan.button) = (None, None, None);
         plan.tanks.clear();
-        plan.warning = Some("No card read: no advice for this board".into());
+        plan.warning = Some(t("No card read: no advice for this board").into());
     }
     plan
 }
@@ -222,10 +232,48 @@ fn diamond_path(x: f32, y: f32, r: f32) -> Option<tiny_skia::Path> {
 }
 
 /// Text width at a size, with kerning.
+/// Windows' Chinese font for the language shown: read when first needed, as it takes about 160 MB.
+fn chinese() -> Option<&'static fontdue::Font> {
+    static SIMPLIFIED: OnceLock<Option<fontdue::Font>> = OnceLock::new();
+    static TRADITIONAL: OnceLock<Option<fontdue::Font>> = OnceLock::new();
+    match i18n::current() {
+        Lang::ZhHans => SIMPLIFIED.get_or_init(|| chinese_font(&["msyh.ttc", "msjh.ttc"])).as_ref(),
+        Lang::ZhHant => TRADITIONAL.get_or_init(|| chinese_font(&["msjh.ttc", "msyh.ttc"])).as_ref(),
+        _ => None,
+    }
+}
+
+fn chinese_font(names: &[&str]) -> Option<fontdue::Font> {
+    let dir = std::env::var("WINDIR").map(|w| format!("{w}\\Fonts")).unwrap_or_else(|_| "C:\\Windows\\Fonts".into());
+    let settings = fontdue::FontSettings { load_substitutions: false, ..Default::default() };
+    names.iter().find_map(|n| std::fs::read(format!("{dir}\\{n}")).ok()).and_then(|b| fontdue::Font::from_bytes(b, settings).ok())
+}
+
+/// The font to draw a character with: the one asked for unless it lacks the character.
+fn font_for(font: &fontdue::Font, ch: char) -> &fontdue::Font {
+    if font.lookup_glyph_index(ch) != 0 {
+        return font;
+    }
+    chinese().unwrap_or(font)
+}
+
+/// The tray's labels for the two Chinese languages, whatever language is shown: drawn once from Windows' font, which
+/// is then let go. `None` where Windows has no Chinese font.
+pub(crate) fn chinese_labels(px: f32) -> Option<&'static [(char, fontdue::Metrics, Vec<u8>)]> {
+    static LABELS: OnceLock<Option<Vec<(char, fontdue::Metrics, Vec<u8>)>>> = OnceLock::new();
+    LABELS
+        .get_or_init(|| {
+            let font = chinese_font(&["msyh.ttc", "msjh.ttc"])?;
+            Some(['简', '繁'].iter().map(|&c| { let (m, cov) = font.rasterize(c, px); (c, m, cov) }).collect())
+        })
+        .as_deref()
+}
+
 pub(crate) fn measure(font: &fontdue::Font, text: &str, px: f32) -> f32 {
     let mut w = 0.0;
     let mut prev = None;
     for ch in text.chars() {
+        let font = font_for(font, ch);
         if let Some(p) = prev {
             w += font.horizontal_kern(p, ch, px).unwrap_or(0.0);
         }
@@ -235,6 +283,27 @@ pub(crate) fn measure(font: &fontdue::Font, text: &str, px: f32) -> f32 {
     w
 }
 
+/// One glyph already drawn, its left edge at x and baseline at y.
+pub(crate) fn label_glyph(pm: &mut Pixmap, m: &fontdue::Metrics, cov: &[u8], x: f32, baseline: f32, (r, g, b): (u8, u8, u8)) {
+    let (w, h) = (pm.width() as i32, pm.height() as i32);
+    let (gx, gy) = (x.round() as i32, (baseline - m.height as f32 - m.ymin as f32).round() as i32);
+    let data = pm.data_mut();
+    for yy in 0..m.height as i32 {
+        for xx in 0..m.width as i32 {
+            let (px_x, px_y) = (gx + xx, gy + yy);
+            if px_x < 0 || px_y < 0 || px_x >= w || px_y >= h {
+                continue;
+            }
+            let a = cov[(yy * m.width as i32 + xx) as usize] as u32;
+            let i = ((px_y * w + px_x) * 4) as usize;
+            for (k, c) in [r, g, b].iter().enumerate() {
+                data[i + k] = ((*c as u32 * a + data[i + k] as u32 * (255 - a)) / 255) as u8;
+            }
+            data[i + 3] = (a + data[i + 3] as u32 * (255 - a) / 255) as u8;
+        }
+    }
+}
+
 /// Draws text with its baseline at y, alpha-blended into the premultiplied picture.
 pub(crate) fn text(pm: &mut Pixmap, font: &fontdue::Font, s: &str, px: f32, x: f32, baseline: f32, (r, g, b): (u8, u8, u8), alpha: f32) {
     let (w, h) = (pm.width() as i32, pm.height() as i32);
@@ -242,6 +311,7 @@ pub(crate) fn text(pm: &mut Pixmap, font: &fontdue::Font, s: &str, px: f32, x: f
     let mut pen = x;
     let mut prev = None;
     for ch in s.chars() {
+        let font = font_for(font, ch);
         if let Some(p) = prev {
             pen += font.horizontal_kern(p, ch, px).unwrap_or(0.0);
         }
@@ -285,7 +355,7 @@ pub fn render(plan: &Plan, w: u32, h: u32, fonts: &Fonts, accent: (u8, u8, u8)) 
             glow(&mut pm, &p, t, s, accent);
         }
     }
-    // a card not read for sure: a dashed outline, in the warning's colour
+    // a card not read: a dashed outline, in the warning's colour
     for (c, cw, ch) in &plan.doubts {
         let t = Transform::from_rotate(c.angle.to_degrees() as f32).post_translate(c.cx as f32, c.cy as f32);
         let (hw, hh) = (*cw as f32 / 2.0 + 2.0 * s, *ch as f32 / 2.0 + 2.0 * s);
@@ -366,11 +436,9 @@ mod tests {
     use super::warning_for;
 
     #[test]
-    fn cards_not_read_for_sure_are_said() {
-        assert_eq!(warning_for(&[], &[]), None);
-        assert_eq!(warning_for(&[2], &[]).as_deref(), Some("Card 3 not read: the advice can't count it"));
-        assert_eq!(warning_for(&[0, 2], &[]).as_deref(), Some("Cards 1 + 3 not read: the advice can't count them"));
-        assert_eq!(warning_for(&[], &[(1, "Xeno-Hormone".into())]).as_deref(), Some("Card 2 may not be Xeno-Hormone"));
-        assert_eq!(warning_for(&[0], &[(1, "Xeno-Hormone".into())]).as_deref(), Some("Card 1 not read: the advice can't count it · Card 2 may not be Xeno-Hormone"));
+    fn cards_not_read_are_said() {
+        assert_eq!(warning_for(&[]), None);
+        assert_eq!(warning_for(&[2]).as_deref(), Some("Card 3 not read: the advice can't count it"));
+        assert_eq!(warning_for(&[0, 2]).as_deref(), Some("Cards 1 + 3 not read: the advice can't count them"));
     }
 }

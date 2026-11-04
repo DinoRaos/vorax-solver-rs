@@ -5,6 +5,7 @@
 use super::menu::put;
 use super::sys::data_dir;
 use crate::draw::{measure, paint, rgba, rounded, text, Fonts, GOLD, GOLD_DIM};
+use crate::i18n::{t, tf};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -155,9 +156,9 @@ fn when(at: f64) -> String {
     let (_, today) = local(now);
     let time = s.split(" · ").nth(1).unwrap_or("").to_string();
     if day == today {
-        format!("Today · {time}")
+        tf("Today · {}", &[&time])
     } else if day == local(now - 86_400.0).1 {
-        format!("Yesterday · {time}")
+        tf("Yesterday · {}", &[&time])
     } else {
         s
     }
@@ -253,7 +254,7 @@ impl View {
         self.scroll = self.scroll.clamp(0.0, (self.content() - self.viewport()).max(0.0));
     }
     fn buttons(&self) -> ((f32, f32), (f32, f32)) {
-        let raw_w = measure(&self.fonts.bold, "Raw log", 12.5) + 26.0;
+        let raw_w = measure(&self.fonts.bold, t("Raw log"), 12.5) + 26.0;
         ((W - 14.0 - 30.0 - 8.0 - raw_w, raw_w), (W - 14.0 - 30.0, 30.0))
     }
     fn hit(&self, x: f32, y: f32) -> Option<Hit> {
@@ -318,11 +319,11 @@ fn render(v: &View) -> Pixmap {
     if let Some(p) = pb.finish() {
         pm.fill_path(&p, &paint(rgba(GOLD.0, GOLD.1, GOLD.2, 1.0)), FillRule::Winding, Transform::identity(), None);
     }
-    text(&mut pm, &v.fonts.bold, "Your runs", 16.0 * s, ox + 40.0 * s, oy + 29.0 * s, light, 1.0);
+    text(&mut pm, &v.fonts.bold, t("Your runs"), 16.0 * s, ox + 40.0 * s, oy + 29.0 * s, light, 1.0);
     let status = format!("{} runs read by the overlay · newest first · click a run for its boards", v.runs.len());
     text(&mut pm, &v.fonts.regular, &status, 12.0 * s, ox + 40.0 * s, oy + 47.0 * s, dim, 1.0);
     let ((rx, rw), (xx, xw)) = v.buttons();
-    for (hit, bx, bw, label) in [(Hit::Raw, rx, rw, "Raw log"), (Hit::Close, xx, xw, "×")] {
+    for (hit, bx, bw, label) in [(Hit::Raw, rx, rw, t("Raw log")), (Hit::Close, xx, xw, "×")] {
         let under = v.hover == Some(hit);
         if let Some(p) = rounded(ox + bx * s, oy + 16.0 * s, bw * s, 30.0 * s, 8.0 * s) {
             pm.fill_path(&p, &paint(rgba(255, 255, 255, if under { 0.16 } else { 0.08 })), FillRule::Winding, Transform::identity(), None);
@@ -339,7 +340,7 @@ fn render(v: &View) -> Pixmap {
     let (lw, lh) = (cw, v.viewport() * s);
     let Some(mut list) = Pixmap::new(lw.ceil() as u32, lh.max(1.0).ceil() as u32) else { return pm };
     if v.runs.is_empty() {
-        text(&mut list, &v.fonts.regular, "No runs yet: they show up here once the overlay has read a game.", 13.0 * s, 20.0 * s, 30.0 * s, soft, 1.0);
+        text(&mut list, &v.fonts.regular, t("No runs yet: they show up here once the overlay has read a game."), 13.0 * s, 20.0 * s, 30.0 * s, soft, 1.0);
     }
     for (it, top, height) in v.items() {
         let y0 = (top - v.scroll) * s;
@@ -374,26 +375,26 @@ fn render(v: &View) -> Pixmap {
                 text(&mut list, &v.fonts.bold, &when(r.at), 14.0 * s, 42.0 * s, y0 + 27.0 * s, light, 1.0);
                 let odds = r.odds();
                 if let Some(&(_, p)) = odds.last() {
-                    let label = format!("{p}% reach 840k");
+                    let label = tf("{}% reach 840k", &[&p]);
                     let tw = measure(&v.fonts.bold, &label, 13.5 * s);
                     text(&mut list, &v.fonts.bold, &label, 13.5 * s, lw - 28.0 * s - tw, y0 + 27.0 * s, odds_colour(p), 1.0);
                 }
                 let path: Vec<String> = odds.iter().map(|(rd, p)| format!("r{rd} {p}%")).collect();
-                let line2 = format!("Round {} · last read {} · {} boards{}", last.round, thousands(last.score), r.boards.len(), if path.is_empty() { String::new() } else { format!(" · {}", path.join(" → ")) });
+                let line2 = tf("Round {} · last read {} · {} boards{}", &[&last.round, &thousands(last.score), &r.boards.len(), &(if path.is_empty() { String::new() } else { format!(" · {}", path.join(" → ")) })]);
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &line2, 12.5 * s, lw - 70.0 * s), 12.5 * s, 42.0 * s, y0 + 46.0 * s, soft, 1.0);
-                let inst = if last.instruments.is_empty() { "no instruments read".to_string() } else { last.instruments.join("  ·  ") };
+                let inst = if last.instruments.is_empty() { crate::i18n::t("no instruments read").to_string() } else { last.instruments.join("  ·  ") };
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &inst, 12.0 * s, lw - 70.0 * s), 12.0 * s, 42.0 * s, y0 + 62.0 * s, dim, 1.0);
             }
             Item::Board(i, j) => {
                 let b = &v.runs[i].boards[j];
                 let phase = match b.phase.as_str() {
-                    "instrument" => "Instrument",
-                    "protocol" => "Protocol",
-                    _ => "Potion",
+                    "instrument" => t("Instrument"),
+                    "protocol" => t("Protocol"),
+                    _ => t("Potion"),
                 };
                 text(&mut list, &v.fonts.bold, &format!("R{}", b.round), 12.5 * s, 44.0 * s, y0 + 17.0 * s, GOLD, 1.0);
                 text(&mut list, &v.fonts.regular, phase, 11.5 * s, 78.0 * s, y0 + 17.0 * s, dim, 1.0);
-                let advice = if b.advice.is_empty() { "(nothing to advise)" } else { &b.advice };
+                let advice = if b.advice.is_empty() { t("(nothing to advise)") } else { &b.advice };
                 let right = b.pct.map(|p| format!("{p}%")).unwrap_or_default();
                 let rw = measure(&v.fonts.bold, &right, 12.5 * s);
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, advice, 13.0 * s, lw - 190.0 * s - rw), 13.0 * s, 150.0 * s, y0 + 17.0 * s, light, 1.0);
@@ -402,7 +403,7 @@ fn render(v: &View) -> Pixmap {
                 }
                 // the instruments when they changed, else the tanks
                 let prev = j.checked_sub(1).map(|k| &v.runs[i].boards[k].instruments);
-                let detail = if prev != Some(&b.instruments) && !b.instruments.is_empty() { format!("Instruments: {}", b.instruments.join(" · ")) } else { b.tanks.clone() };
+                let detail = if prev != Some(&b.instruments) && !b.instruments.is_empty() { tf("Instruments: {}", &[&b.instruments.join(" · ")]) } else { b.tanks.clone() };
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &detail, 11.5 * s, lw - 190.0 * s), 11.5 * s, 150.0 * s, y0 + 33.0 * s, dim, 1.0);
             }
         }

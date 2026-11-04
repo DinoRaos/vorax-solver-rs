@@ -58,26 +58,33 @@ pub fn run(args: &[String]) {
     if let Some(i) = args.iter().position(|a| a == "--menu-preview") {
         let Some(out) = args.get(i + 1) else { return };
         let Some(fonts) = crate::draw::Fonts::system() else { return };
+        use crate::i18n::{self, t, tf, Lang, LANGS};
+        let lang = crate::arg::<String>(&args, "--lang").and_then(|l| LANGS.iter().position(|x| x.1.eq_ignore_ascii_case(&l) || format!("{:?}", x.0).eq_ignore_ascii_case(&l))).unwrap_or(0);
+        i18n::set(LANGS[lang].0);
+        let _: Lang = i18n::current();
+        let status = format!("v{}", update::current());
         let rows = vec![
-            menu::Row::Header { title: "Vorax overlay".into(), status: format!("v{} · odds of {}", update::current(), vorax::data().odds) },
-            menu::Row::Warn("Game log off: boards aren't read by themselves".into()),
-            menu::Row::Action { id: 0, label: "How to turn the game's log on".into(), shortcut: String::new() },
+            menu::Row::Header { title: "Vorax overlay".into(), status: status.clone() },
+            menu::Row::Warn(t("Game log off: boards aren't read by themselves").into()),
+            menu::Row::Action { id: 0, label: t("How to turn the game's log on").into(), shortcut: String::new() },
             menu::Row::Separator,
-            menu::Row::Switch { id: 0, label: "Show overlay".into(), on: true },
-            menu::Row::Action { id: 0, label: "Read the board now".into(), shortcut: "Ctrl+Alt+X".into() },
-            menu::Row::Levels { base: 0, level: 6, hint: |l| format!("{} instrument rerolls", crate::pipeline::shelley_rerolls(l)) },
+            menu::Row::Switch { id: 0, label: t("Show overlay").into(), on: true },
+            menu::Row::Switch { id: 0, label: t("Warn about unread cards").into(), on: true },
+            menu::Row::Action { id: 0, label: t("Read the board now").into(), shortcut: "Ctrl+Alt+X".into() },
+            menu::Row::Levels { base: 0, level: 6, hint: |l| tf("Instrument rerolls: {}", &[&crate::pipeline::shelley_rerolls(l)]) },
             menu::Row::Colors { base: 0, selected: 0 },
+            menu::Row::Languages { base: 0, selected: lang },
             menu::Row::Separator,
-            menu::Row::Action { id: 0, label: "Your runs".into(), shortcut: "the log".into() },
+            menu::Row::Action { id: 0, label: t("Your runs").into(), shortcut: t("the log").into() },
             menu::Row::Separator,
-            menu::Row::Action { id: 0, label: "Quit".into(), shortcut: "Ctrl+Alt+Q".into() },
+            menu::Row::Action { id: 0, label: t("Quit").into(), shortcut: "Ctrl+Alt+Q".into() },
         ];
         // the menu as it usually is: the game's log on
         let plain = args.iter().any(|a| a == "--plain");
         let rows = if plain {
             let mut head = vec![
-                menu::Row::Header { title: "Vorax overlay".into(), status: format!("v{} · odds of {}", update::current(), vorax::data().odds) },
-                menu::Row::Text("Game log on: boards are read by themselves".into()),
+                menu::Row::Header { title: "Vorax overlay".into(), status },
+                menu::Row::Text(t("Game log on: boards are read by themselves").into()),
             ];
             head.extend(rows.into_iter().skip(3));
             head
@@ -87,18 +94,29 @@ pub fn run(args: &[String]) {
         // the steps shown when the game's log is off
         let rows = if args.iter().any(|a| a == "--log-card") {
             vec![
-                menu::Row::Header { title: "Turn the game's log on".into(), status: "Until then boards aren't read by themselves".into() },
-                menu::Row::Text("1.  In the game, press Esc".into()),
-                menu::Row::Text("2.  Open Account Related".into()),
-                menu::Row::Text("3.  Click Enable Log".into()),
-                menu::Row::Text("4.  Log out and back in".into()),
-                menu::Row::Text("Meanwhile Ctrl+Alt+X reads the board.".into()),
-                menu::Row::Buttons { primary: (0, "OK".into()), secondary: None },
+                menu::Row::Header { title: t("Turn the game's log on").into(), status: t("Until then boards aren't read by themselves").into() },
+                menu::Row::Text(t("1.  In the game, press Esc").into()),
+                menu::Row::Text(t("2.  Open Account Related").into()),
+                menu::Row::Text(t("3.  Click Enable Log").into()),
+                menu::Row::Text(t("4.  Log out and back in").into()),
+                menu::Row::Text(t("Meanwhile Ctrl+Alt+X reads the board.").into()),
+                menu::Row::Buttons { primary: (0, t("OK").into()), secondary: None },
             ]
         } else {
             rows
         };
-        let hover = if plain { None } else { Some((6, Some(4))) };
+        // the reminder that translations are a machine's
+        let rows = if args.iter().any(|a| a == "--notice") {
+            let [title, status, line] = i18n::NOTICE;
+            vec![
+                menu::Row::Header { title: t(title).into(), status: t(status).into() },
+                menu::Row::Lines(menu::wrap(&fonts, t(line), 6)),
+                menu::Row::Buttons { primary: (0, t("OK").into()), secondary: None },
+            ]
+        } else {
+            rows
+        };
+        let hover = None;
         let pm = menu::preview(rows, std::rc::Rc::new(fonts), 1.5, hover);
         // onto a mid-grey, as a desktop would show it
         let mut rgba = pm.data().to_vec();
@@ -143,6 +161,7 @@ pub fn run(args: &[String]) {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     let mut settings = sys::Settings::load();
+    crate::i18n::set(settings.language);
     if let Some(s) = arg::<i32>(args, "--shelley") {
         settings.shelley = s.clamp(1, 6);
         settings.save();

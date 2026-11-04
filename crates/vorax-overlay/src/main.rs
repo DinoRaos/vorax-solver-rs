@@ -8,6 +8,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod draw;
+mod i18n;
 mod pipeline;
 #[cfg(windows)]
 mod app;
