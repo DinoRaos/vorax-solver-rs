@@ -43,7 +43,7 @@ played.
 
 **The overlay's own language.** English, German, Russian, Simplified and Traditional Chinese, one click apart in the
 tray menu. The translations are made by AI, so expect some mistakes. Cards go by the game's own names where a
-recorded game or a player's list showed them, by AI's otherwise.
+recorded game, a player's list or Moebing's simulator showed them, by a machine's otherwise.
 
 ## Download
 
@@ -91,8 +91,8 @@ Start a Vorax game and the marks appear when the cards settle. Other ways to sta
 The tray icon's menu has the same, plus your **Intern Shelley level** (1–6, remembered), the marks' colour, the
 overlay's language, a switch for the warnings about unread cards, the version, and **Your runs**: every run the
 overlay read, newest first, with its instruments and how the odds of reaching 840k went, opened board by board with
-a click (the advised move, the instruments, the tanks). **Raw log** there opens the debug log itself (`%APPDATA%\VoraxRs\overlay.log`): attach it when reporting a
-misread board.
+a click (the advised move, the instruments, the tanks). **Raw log** there opens the debug log itself
+(`%APPDATA%\VoraxRs\overlay.log`), for [reporting a misread](#reporting-a-misread).
 
 When a card is still flying as the board is read, the overlay looks again a moment later (up to three times),
 and hides its marks rather than leave ones for a board that's gone.
@@ -195,7 +195,19 @@ Read that with some care:
 - **The game's other languages** haven't been played at all.
 - **At 720p the tanks' numbers are the weak spot**, about one in twenty off.
 
-If it misreads your board, **Raw log** in Your runs and `--frames` are what it takes to report it.
+### Reporting a misread
+
+Start the overlay with `--frames <a folder>`, play until a board reads wrong, and drag that board's pictures into a
+[new issue](https://github.com/DinoRaos/vorax-solver-rs/issues/new): 3 to 5 PNGs are plenty, no zip. Their names
+start with the time they were taken.
+
+Those pictures hold the game's window and nothing else on your screen, with no hidden details in the file. The
+Surgical Preparation screen shows no character name, but look through them first: whatever the game draws over it,
+such as a message from a friend, is in the picture. Anything attached to an issue is public, and may stay reachable
+by its link even after you delete it.
+
+The **Raw log** helps too. From v0.3.0 it leaves your home folder out of any path, but lines from older versions can
+hold your Windows user name, so search it for your name before attaching it.
 
 ## Why Rust
 
@@ -301,7 +313,7 @@ Inspired by:
 
 Traditional Chinese card names: from the list [lauhinsnsd-dotcom](https://github.com/lauhinsnsd-dotcom) offered in
 [Issue #2](https://github.com/DinoRaos/vorax-solver-rs/issues/2), checked against a Traditional client and based in
-part on Moebing's simulator.
+part on Moebing's simulator. Simplified Chinese card names: from Moebing's simulator where it has them.
 
 ## License
 

@@ -177,12 +177,46 @@ pub fn note(msg: &str) {
         let _ = std::fs::rename(&path, data_dir().join("overlay.log.old"));
     }
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-    let line = format!("{secs:.3} {msg}\n");
+    let line = without_home(&format!("{secs:.3} {msg}\n"), &std::env::var("USERPROFILE").unwrap_or_default());
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = f.write_all(line.as_bytes());
     }
     if cfg!(debug_assertions) || std::env::var_os("VORAX_CONSOLE").is_some() {
         eprint!("{line}");
+    }
+}
+
+/// A log line with the home folder as ~: the log gets attached to public reports, and that folder has the user's name.
+fn without_home(line: &str, home: &str) -> String {
+    if home.is_empty() {
+        return line.to_string();
+    }
+    let mut line = line.to_string();
+    for key in [home.to_ascii_lowercase(), home.to_ascii_lowercase().replace('\\', "/")] {
+        let low = line.to_ascii_lowercase();
+        let (mut out, mut at) = (String::new(), 0);
+        while let Some(i) = low[at..].find(&key) {
+            out.push_str(&line[at..at + i]);
+            out.push('~');
+            at += i + key.len();
+        }
+        out.push_str(&line[at..]);
+        line = out;
+    }
+    line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_home;
+
+    #[test]
+    fn the_home_folder_stays_out_of_the_log() {
+        let home = r"C:\Users\Ann";
+        assert_eq!(without_home(r"saving every picture read to C:\Users\Ann\AppData\frames", home), r"saving every picture read to ~\AppData\frames");
+        assert_eq!(without_home(r"c:\users\ann\a and C:/Users/Ann/b", home), r"~\a and ~/b");
+        assert_eq!(without_home(r"e:\games\UE_game.log", home), r"e:\games\UE_game.log");
+        assert_eq!(without_home("no home known", ""), "no home known");
     }
 }
 
