@@ -43,7 +43,7 @@ played.
 
 **The overlay's own language.** English, German, Russian, Simplified and Traditional Chinese, one click apart in the
 tray menu. The translations are made by AI, so expect some mistakes. Cards go by the game's own names where a
-recorded game showed them, by AI's otherwise.
+recorded game or a player's list showed them, by AI's otherwise.
 
 ## Download
 
@@ -298,6 +298,10 @@ Inspired by:
   screen reader and data here began as a Rust port of its last open version (7b4c9ba, Oct 22, 2026, MIT), itself
   based on [Moebing's Vorax simulator](https://github.com/Moebing/Torchlight-Infinite-SS11-Vorax-simulator)
   (MIT). Nothing from it after that version is used.
+
+Traditional Chinese card names: from the list [lauhinsnsd-dotcom](https://github.com/lauhinsnsd-dotcom) offered in
+[Issue #2](https://github.com/DinoRaos/vorax-solver-rs/issues/2), checked against a Traditional client and based in
+part on Moebing's simulator.
 
 ## License
 
