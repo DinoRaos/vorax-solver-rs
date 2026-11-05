@@ -113,7 +113,7 @@ offer this game, the level's.
 **Data.** The card odds (as of Oct 22, 2026), the board value and the screen reader's references are built in
 (`data/`). The offers match real games, but their start didn't, so that comes from recorded games read with the
 fixed reader (Nov 4, 2026: three tanks in most games, about one in ten with four, and far fewer Bosses:
-`data/realOdds.json`).
+`data/realOdds.json`). A few real games start with six tanks, which that start leaves out.
 
 **Rare ULT cards the Solver can't play out** are simply advised whenever they're offered: a Xenopanacea, a Holy
 Water rite, and the five-card Dissection chain, whose cards print only flavour text (one recorded game that took
@@ -128,9 +128,10 @@ them all ended past 18M).
    yellow border.
 3. **Reading** (`crates/vorax-scan`): tanks, cards, round, rerolls, instruments and the instrument tracker. Cards
    by their titles through Windows' OCR where those read as English names, else by their icons' edges, colours and
-   family symbols. About 0.5 s per board.
-4. **Advice** (`crates/vorax`): the Solver's look-ahead on every core, up to about a quarter second on the hardest
-   boards (12 threads), most in well under 0.1 s.
+   family symbols. In real games about 0.2 s per board in English (nine in ten under 0.6 s), and about 1 s in other
+   languages, where the text reader is tried first.
+4. **Advice** (`crates/vorax`): the Solver's look-ahead on every core. In real games (12 threads, the game running
+   beside it) half the boards took about 0.1 s or less, nine in ten under 0.25 s, the slowest 0.36 s.
 5. **Overlay** (`crates/vorax-overlay`): a transparent, click-through, topmost window over the game's picture,
    shown only while the game is in front, redrawn only when the advice changes.
 
@@ -140,9 +141,10 @@ For every option (each card on its best tanks, the next best plays, a reroll) th
 the end: random next hands from the card odds, random outcomes, later choices judged by the board value (see
 below). It counts how many reach 840k (the "% reach 840k" in the pill) and advises the option that did best. Each
 imagined game is one "future"; the more of them, the less a close call between two options comes down to luck in
-the Solver's own futures. The same 3,000 games, played with the Solver's full advice:
+the Solver's own futures. The same 3,000 simulated games, started as the card odds of Oct 22 say (see below),
+played with the Solver's full advice:
 
-| Board value | Futures per option | Reached 840k | Hardest recorded board, 12 threads |
+| Board value | Futures per option | Reached 840k (Oct 22 start) | Hardest recorded board, 12 threads |
 |---|---|---|---|
 | Linear | 64 | 69.3% | 0.01 s |
 | Trees | 64 | 71.8% | 0.06 s |
@@ -155,9 +157,10 @@ From 64 to 1,024 futures, 12 more games in a hundred reach 840k (a split that un
 chance); against v0.2.0, 2.3 more (1.4%), with the advice ready sooner. On fewer cores the time grows in
 proportion (8 threads: about 0.3 s on the hardest board), most boards being several times faster.
 
-These games start as the odds of Oct 22 said they would. With the start measured on recorded games (fewer tanks,
-far fewer Bosses) the built-in Solver reaches 840k in **65.7%** of 3,000 games, and the "% reach 840k" in the pill
-now counts on that start. A board value trained on those odds did no better (66.4% against 67.2% over 1,380 games
+Those games, and every simulated comparison further down, start as the card odds of Oct 22 said they would, with
+more tanks and Bosses than real games have. They show how the settings compare. With the start measured on recorded
+games (fewer tanks, far fewer Bosses) the built-in Solver reaches 840k in **65.7%** of 3,000 games: that's the
+figure to expect, and the "% reach 840k" in the pill counts on that start. A board value trained on those odds did no better (66.4% against 67.2% over 1,380 games
 on the same seeds), so the one built in stays.
 
 Recorded real games look about the same: of 64 played to the end, 37 (58%) showed 840k or more, and 6 more ended too
@@ -226,11 +229,11 @@ hold your Windows user name, so search it for your name before attaching it.
 An overlay that sits next to the game all evening asks for:
 
 - **Speed.** The Solver's look-ahead plays out many futures for every option, and every future rates thousands of
-  boards; on all cores even the hardest board's advice is ready in about a fifth of a second. The game state is a
-  fixed-size value that copies in a single memcpy, and [rayon](https://github.com/rayon-rs/rayon) spreads the
-  futures over every core.
-- **Reading in about 0.5 s.**
-- **One small program.** A ~5 MB exe with no runtime, browser or Electron, idle while the board doesn't change.
+  boards; on all cores even the hardest board's advice in a real game was ready in about a third of a second. The
+  game state is a fixed-size value that copies in a single memcpy, and [rayon](https://github.com/rayon-rs/rayon)
+  spreads the futures over every core.
+- **Reading in a fraction of a second.**
+- **One small program.** A ~6 MB exe with no runtime, browser or Electron, idle while the board doesn't change.
   It uses what Windows already has: Windows Graphics Capture for the game window alone, Windows OCR for card
   titles, and a layered window for the marks.
 - **Training at scale.** The same engine plays thousands of simulated games a second, so the board value learns
@@ -280,24 +283,31 @@ of the options round by round) reached 840k in 80.1% of 1,440 games against 81.6
 `cargo test --release --workspace` replays recorded traces, so a change can't make the engine, Solver or reader
 play differently by accident:
 
-- 300 random games (normal and sandbox starts, every instrument), 11,627 actions: the full state after every
+- 300 random games (normal and sandbox starts, every instrument), 11,137 actions: the full state after every
   action, including the RNG state, board value and build progress;
 - 60 boards: options, expected values (with rollouts, steering and the board value), choices, shortlists,
   potion and instrument futures, and the instrument picker;
 - 8 screens: the Solver's full advice (64 futures per option) and its quick advice;
 - 8 whole games played by the bots;
-- the screen reader on 6 test frames, each as it is, shrunk to 3/4 and recoloured (every field, score, problem
-  and ranking, the card titles with three stand-in text readers, and the instrument tracker through a game), and
-  the log settler on a recorded game log.
+- the rare ULT cards: a rite, a Xenopanacea or a Dissection is always the advice, and The Holiest Water is played
+  out like any card;
+- the screen reader on 8 test frames, each as it is, shrunk to 3/4 and recoloured (the game window found in each,
+  every field, score, problem and ranking, the card titles with three stand-in text readers, and the instrument
+  tracker through a game), and the log settler on a recorded game log;
+- pictures from real games of what once read wrong: tanks behind flares and candle flames, thin Chinese digits,
+  Russian text running off a card, a hand of four, a picture scaled up to 4K, names' colours on 13 monsters, and no
+  text reader at all;
+- 8 instrument panels from real games, each on 6 screen sizes from 720p to 4K and ultrawide;
+- the round and the instrument tracker's rules.
 
-Everything matches exactly, floats included. The tests play with the linear board value the traces were recorded
-with (`fixtures/boardValue-linear.json`, the one built in), and also check that a board's features give exactly
-what it computes.
+The engine and the Solver match exactly, floats included, and the reader's numbers to a billionth. The tests play
+with the linear board value the traces were recorded with (`fixtures/boardValue-linear.json`, the one built in), and
+also check that a board's features give exactly what it computes.
 
 ## Speed
 
 Solver advice on the 8 recorded screens with 1,024 futures: up to 0.2 s a screen on 12 threads, up to about 1.4 s
-on one core. Whole games: about 20,000 a second with the board-value bot; a game with the Solver's full advice at
+on one core. Whole games: about 27,000 a second with the board-value bot; a game with the Solver's full advice at
 every move (1,024 futures) takes about 3 s per game when 12 cores each play their own.
 
 ## Layout
