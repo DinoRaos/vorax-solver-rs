@@ -21,7 +21,9 @@ that add input automation won't be accepted.
 
 - an outline on the card to take, or on the reroll button (cyan by default; five colours in the tray menu);
 - a glowing outline on the glass of each tank to target;
-- one small pill at the top with the move and how often it reaches 840k.
+- one small pill at the top with the move and how often it reaches 840k;
+- a dashed outline and a short warning on a card it couldn't read, as the advice has to leave that card out (a
+  switch in the tray menu turns these off).
 
 Nothing else is drawn, and nothing is drawn outside the Surgical Preparation screen. The marks only show while the
 game is in front.
@@ -33,8 +35,15 @@ game is in front.
   in. The overlay finds `UE_game.log` through Steam (or start it with `--log <path>`). The log only says *when*
   the board changes; everything else is read from the picture.
 
-Card names are read with Windows' built-in text recognition: English when that language is installed, otherwise
-your Windows language (tested with German). Without it, the pictures decide.
+**Any game language.** With the game in English, card names are read with Windows' English text recognition, and
+the icons cover what it misses. In any other language, or without it, cards go by their icons, colours and family
+symbols, with nothing to install. Tested on real games in Simplified and Traditional Chinese, German and Russian
+(see [How well it reads](#how-well-it-reads)); the game's other languages should work the same way but haven't been
+played.
+
+**The overlay's own language.** English, German, Russian, Simplified and Traditional Chinese, one click apart in the
+tray menu. The translations are made by AI, so expect some mistakes. Cards go by the game's own names where a
+recorded game showed them, by AI's otherwise.
 
 ## Download
 
@@ -77,12 +86,12 @@ Start a Vorax game and the marks appear when the cards settle. Other ways to sta
 | Ctrl+Alt+X | read the board now |
 | Ctrl+Alt+Q | quit |
 
-<img src="docs/menu.png" alt="The tray menu: version, game log status, Show overlay, Read the board now, Intern Shelley level 1-6, marker colour, Your runs, Quit" width="252" align="right">
+<img src="docs/menu.png" alt="The tray menu: version, game log status, Show overlay, Read the board now, Intern Shelley level 1-6, marker colour, language, warnings about unread cards, Your runs, Quit" width="252" align="right">
 
 The tray icon's menu has the same, plus your **Intern Shelley level** (1–6, remembered), the marks' colour, the
-version, and **Your runs**: every run the overlay read, newest first, with its instruments and how
-the odds of reaching 840k went, opened board by board with a click (the advised move, the instruments, the
-tanks). **Raw log** there opens the debug log itself (`%APPDATA%\VoraxRs\overlay.log`): attach it when reporting a
+overlay's language, a switch for the warnings about unread cards, the version, and **Your runs**: every run the
+overlay read, newest first, with its instruments and how the odds of reaching 840k went, opened board by board with
+a click (the advised move, the instruments, the tanks). **Raw log** there opens the debug log itself (`%APPDATA%\VoraxRs\overlay.log`): attach it when reporting a
 misread board.
 
 When a card is still flying as the board is read, the overlay looks again a moment later (up to three times),
@@ -93,7 +102,13 @@ potion board doesn't show them, so the overlay carries the count last read on an
 offer this game, the level's.
 
 **Data.** The card odds (as of Oct 22, 2026), the board value and the screen reader's references are built in
-(`data/`).
+(`data/`). The offers match real games, but their start didn't, so that comes from recorded games read with the
+fixed reader (Nov 4, 2026: three tanks in most games, about one in ten with four, and far fewer Bosses:
+`data/realOdds.json`).
+
+**Rare ULT cards the Solver can't play out** are simply advised whenever they're offered: a Xenopanacea, a Holy
+Water rite, and the five-card Dissection chain, whose cards print only flavour text (one recorded game that took
+them all ended past 18M).
 
 ## How it works
 
@@ -102,8 +117,9 @@ offer this game, the level's.
 2. **Picture**: Windows Graphics Capture of the game window only, started for that board and stopped after,
    frames grabbed until two in a row look alike; cut to the game's client area; no mouse, and on Windows 11 no
    yellow border.
-3. **Reading** (`crates/vorax-scan`): tanks, cards, round, rerolls, instruments and the instrument tracker, with
-   card titles read by Windows' OCR and the pictures deciding where a title doesn't settle. About 0.5 s per board.
+3. **Reading** (`crates/vorax-scan`): tanks, cards, round, rerolls, instruments and the instrument tracker. Cards
+   by their titles through Windows' OCR where those read as English names, else by their icons' edges, colours and
+   family symbols. About 0.5 s per board.
 4. **Advice** (`crates/vorax`): the Solver's look-ahead on every core, up to about a quarter second on the hardest
    boards (12 threads), most in well under 0.1 s.
 5. **Overlay** (`crates/vorax-overlay`): a transparent, click-through, topmost window over the game's picture,
@@ -129,6 +145,53 @@ the Solver's own futures. The same 3,000 games, played with the Solver's full ad
 From 64 to 1,024 futures, 12 more games in a hundred reach 840k (a split that uneven by luck is less than a 0.1%
 chance); against v0.2.0, 2.3 more (1.4%), with the advice ready sooner. On fewer cores the time grows in
 proportion (8 threads: about 0.3 s on the hardest board), most boards being several times faster.
+
+These games start as the odds of Oct 22 said they would. With the start measured on recorded games (fewer tanks,
+far fewer Bosses) the built-in Solver reaches 840k in **65.7%** of 3,000 games, and the "% reach 840k" in the pill
+now counts on that start. A board value trained on those odds did no better (66.4% against 67.2% over 1,380 games
+on the same seeds), so the one built in stays.
+
+## How well it reads
+
+Real games at 1080p, every card compared by eye with the picture it was read from, as they were first read:
+
+| Game's language | Games | Potions | Instruments |
+|---|---|---|---|
+| Simplified Chinese | 2 | 71 of 71 | 21 of 21 |
+| Traditional Chinese | 2 | 83 of 83 | 24 of 24 |
+| Russian | 2 | 80 of 83 | 27 of 27 |
+| German | 2 | 78 of 83 | 27 of 27 |
+
+The Russian and German misses are fixed, so those two lines are no fresh test any more. With the fixes, 570 of 571
+cards read right on these games and three earlier ones, the last one caught in the middle of its animation. English
+games went through the same changes with no hand read differently, over 987 recorded boards.
+
+The same boards with their pictures changed on the computer (187 from the games above and the earlier ones, 83
+English):
+
+| Picture | Cards, other languages | Tank numbers, other languages | Cards, English | Cards, English without OCR | Tank numbers, English |
+|---|---|---|---|---|---|
+| As captured | 99.8% | 100% | 100% | 99.6% | 100% |
+| Brighter (gamma 0.6) | 99.5% | 99.5% | 99.6% | 97.2% | 98.8% |
+| Brighter (× 1.3) | 99.8% | 99.7% | 100% | 99.6% | 99.6% |
+| Darker (gamma 1.6) | 98.4% | 99.5% | 100% | 98.8% | 98.8% |
+| Darker (× 0.8) | 99.3% | 98.3% | 100% | 99.2% | 97.6% |
+| Darker (× 0.7) | 99.8% | 99.5% | 100% | 98.8% | 99.0% |
+| Low contrast | 99.8% | 99.5% | 100% | 98.4% | 98.8% |
+| Shrunk to 720p | 99.8% | 95.4% | 99.2% | 99.6% | 95.0% |
+| Shrunk to 900p | 99.8% | 99.1% | 100% | 99.2% | 98.8% |
+| Enlarged to 1440p | 99.8% | 99.9% | 100% | 99.6% | 99.8% |
+| Enlarged to 4K | 99.8% | 100% | 100% | 99.6% | 99.8% |
+
+Read that with some care:
+
+- **Only 1080p is real.** The other sizes are pictures rescaled from it, and a game drawn at 1440p or 4K looks
+  sharper than that. Real ones, other window shapes and the game's UI scale haven't been played.
+- **About a dozen games in other languages is few**, and some of the tuning was done on these very games.
+- **The game's other languages** haven't been played at all.
+- **At 720p the tanks' numbers are the weak spot**, about one in twenty off.
+
+If it misreads your board, **Raw log** in Your runs and `--frames` are what it takes to report it.
 
 ## Why Rust
 

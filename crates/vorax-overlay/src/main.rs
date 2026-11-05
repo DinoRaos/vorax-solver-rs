@@ -26,6 +26,10 @@ fn main() {
             eprintln!("usage: vorax-overlay --preview <screenshot.png> <out.png> [--shelley N]");
             std::process::exit(2);
         };
+        // --lang: EN, DE, RU, ZhHans or ZhHant
+        if let Some(l) = arg::<String>(&args, "--lang").and_then(|l| i18n::LANGS.iter().find(|x| x.1.eq_ignore_ascii_case(&l) || format!("{:?}", x.0).eq_ignore_ascii_case(&l))) {
+            i18n::set(l.0);
+        }
         if let Err(e) = preview(&PathBuf::from(input), &PathBuf::from(output), arg(&args, "--shelley").unwrap_or(6), arg(&args, "--accent").unwrap_or(0)) {
             eprintln!("{e}");
             std::process::exit(1);
