@@ -5,7 +5,7 @@
 use super::menu::put;
 use super::sys::data_dir;
 use crate::draw::{measure, paint, rgba, rounded, text, Fonts, GOLD, GOLD_DIM};
-use crate::i18n::{t, tf};
+use crate::i18n::{logged_move, t, tf};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -382,7 +382,7 @@ fn render(v: &View) -> Pixmap {
                 let path: Vec<String> = odds.iter().map(|(rd, p)| format!("r{rd} {p}%")).collect();
                 let line2 = tf("Round {} · last read {} · {} boards{}", &[&last.round, &thousands(last.score), &r.boards.len(), &(if path.is_empty() { String::new() } else { format!(" · {}", path.join(" → ")) })]);
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &line2, 12.5 * s, lw - 70.0 * s), 12.5 * s, 42.0 * s, y0 + 46.0 * s, soft, 1.0);
-                let inst = if last.instruments.is_empty() { crate::i18n::t("no instruments read").to_string() } else { last.instruments.join("  ·  ") };
+                let inst = if last.instruments.is_empty() { crate::i18n::t("no instruments read").to_string() } else { last.instruments.iter().map(|n| crate::i18n::card(n)).collect::<Vec<_>>().join("  ·  ") };
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &inst, 12.0 * s, lw - 70.0 * s), 12.0 * s, 42.0 * s, y0 + 62.0 * s, dim, 1.0);
             }
             Item::Board(i, j) => {
@@ -394,16 +394,16 @@ fn render(v: &View) -> Pixmap {
                 };
                 text(&mut list, &v.fonts.bold, &format!("R{}", b.round), 12.5 * s, 44.0 * s, y0 + 17.0 * s, GOLD, 1.0);
                 text(&mut list, &v.fonts.regular, phase, 11.5 * s, 78.0 * s, y0 + 17.0 * s, dim, 1.0);
-                let advice = if b.advice.is_empty() { t("(nothing to advise)") } else { &b.advice };
+                let advice = if b.advice.is_empty() { t("(nothing to advise)").to_string() } else { logged_move(&b.advice) };
                 let right = b.pct.map(|p| format!("{p}%")).unwrap_or_default();
                 let rw = measure(&v.fonts.bold, &right, 12.5 * s);
-                text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, advice, 13.0 * s, lw - 190.0 * s - rw), 13.0 * s, 150.0 * s, y0 + 17.0 * s, light, 1.0);
+                text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &advice, 13.0 * s, lw - 190.0 * s - rw), 13.0 * s, 150.0 * s, y0 + 17.0 * s, light, 1.0);
                 if let Some(p) = b.pct {
                     text(&mut list, &v.fonts.bold, &right, 12.5 * s, lw - 28.0 * s - rw, y0 + 17.0 * s, odds_colour(p), 1.0);
                 }
                 // the instruments when they changed, else the tanks
                 let prev = j.checked_sub(1).map(|k| &v.runs[i].boards[k].instruments);
-                let detail = if prev != Some(&b.instruments) && !b.instruments.is_empty() { tf("Instruments: {}", &[&b.instruments.join(" · ")]) } else { b.tanks.clone() };
+                let detail = if prev != Some(&b.instruments) && !b.instruments.is_empty() { tf("Instruments: {}", &[&b.instruments.iter().map(|n| crate::i18n::card(n)).collect::<Vec<_>>().join(" · ")]) } else { b.tanks.clone() };
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &detail, 11.5 * s, lw - 190.0 * s), 11.5 * s, 150.0 * s, y0 + 33.0 * s, dim, 1.0);
             }
         }

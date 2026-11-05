@@ -365,8 +365,9 @@ fn tray_rows(s: &State) -> Vec<Row> {
             Some(GameLog::Checking) => rows.push(Row::Text(t("Game log: checking…").into())),
             Some(GameLog::NoGame) | None => rows.push(Row::Text(t("Game log: waiting for the game").into())),
         }
-        // the game's card names are English: another language's text reader "corrects" words of them
-        if let Some(l) = s.ocr.as_ref().filter(|l| !l.as_deref().is_some_and(|l| l.starts_with("en"))) {
+        // an English game's card names read best with Windows' English text reader. In any other language the cards go by
+        // their icons, with no text reader needed, so someone showing the overlay in theirs isn't told to add one.
+        if let Some(l) = s.ocr.as_ref().filter(|l| s.settings.language == Lang::En && !l.as_deref().is_some_and(|l| l.starts_with("en"))) {
             rows.push(Row::Warn(match l {
                 Some(l) => tf("Card names read with the {} text reader", &[l]),
                 None => t("No Windows text reader: cards read by their pictures").into(),

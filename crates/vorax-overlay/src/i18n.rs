@@ -1,9 +1,12 @@
 //! The overlay's own words in the languages it can show. Each row of `TABLE` starts with the English, which is also how
 //! it's looked up, so a text missing a row just stays English. Machine translations: the tray says so once (`NOTICE`).
-//! Card names stay as the reader knows them, and the debug log stays English, as "Your runs" reads it back.
+//! Cards go by the names the game shows in each language where a recorded game showed them, by a machine's otherwise
+//! (data/scan/cardNames.json). The debug log stays English, as "Your runs" reads it back.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Lang {
@@ -75,11 +78,45 @@ pub fn tf(en: &'static str, args: &[&dyn std::fmt::Display]) -> String {
     out
 }
 
+#[derive(serde::Deserialize)]
+struct CardNames {
+    names: HashMap<String, String>,
+}
+
+fn card_names() -> &'static HashMap<String, CardNames> {
+    static NAMES: OnceLock<HashMap<String, CardNames>> = OnceLock::new();
+    NAMES.get_or_init(|| serde_json::from_str(include_str!("../../../data/scan/cardNames.json")).expect("cardNames.json"))
+}
+
+/// A card's name in the language shown.
+pub fn card(en: &str) -> &str {
+    let lang = match current() {
+        Lang::En => return en,
+        Lang::De => "de",
+        Lang::Ru => "ru",
+        Lang::ZhHans => "zh-Hans",
+        Lang::ZhHant => "zh-Hant",
+    };
+    card_names().get(lang).and_then(|c| c.names.get(en)).map_or(en, |n| n.as_str())
+}
+
+/// A move as the debug log has it ("Xeno-Hormone  →  tanks 2 + 5"), in the language shown.
+pub fn logged_move(mv: &str) -> String {
+    if mv == "(nothing to advise)" || mv == "Reroll" {
+        return TABLE.iter().find(|r| r[0] == mv).map_or_else(|| mv.to_string(), |r| t(r[0]).to_string());
+    }
+    let Some((name, tanks)) = mv.split_once("  →  ") else { return card(mv).to_string() };
+    match tanks.strip_prefix("tanks ") {
+        Some(several) => tf("{}  →  tanks {}", &[&card(name), &several]),
+        None => tf("{}  →  tank {}", &[&card(name), &tanks.strip_prefix("tank ").unwrap_or(tanks)]),
+    }
+}
+
 /// What the tray says the first time another language is chosen: its title, the line under it and the text.
 pub const NOTICE: [&str; 3] = [
     "Translated by AI",
     "English is the original",
-    "These translations were made by AI, so expect some mistakes. Card names stay in English for now: the highlighted card is the one to take.",
+    "These translations were made by AI, so expect some mistakes. Cards go by the game's own names where we've seen them, by AI's otherwise: the highlighted card is the one to take.",
 ];
 
 /// English, German, Russian, Simplified Chinese, Traditional Chinese.
@@ -134,11 +171,11 @@ const TABLE: &[[&str; 5]] = &[
     ["Translated by AI", "Von KI übersetzt", "Перевод сделан ИИ", "由 AI 翻译", "由 AI 翻譯"],
     ["English is the original", "Englisch ist das Original", "Оригинал на английском", "英文为原版", "英文為原版"],
     [
-        "These translations were made by AI, so expect some mistakes. Card names stay in English for now: the highlighted card is the one to take.",
-        "Diese Übersetzungen stammen von einer KI, rechne also mit Fehlern. Kartennamen bleiben vorerst Englisch: Nimm die markierte Karte.",
-        "Эти переводы сделаны ИИ, поэтому возможны ошибки. Названия карт пока на английском: берите выделенную карту.",
-        "这些翻译由 AI 完成，可能存在错误。卡牌名称暂时保留英文：选择高亮的卡牌即可。",
-        "這些翻譯由 AI 完成，可能存在錯誤。卡牌名稱暫時保留英文：選擇標示的卡牌即可。",
+        "These translations were made by AI, so expect some mistakes. Cards go by the game's own names where we've seen them, by AI's otherwise: the highlighted card is the one to take.",
+        "Diese Übersetzungen stammen von einer KI, rechne also mit Fehlern. Karten tragen die Namen aus dem Spiel, soweit wir sie gesehen haben, sonst die der KI: Nimm die markierte Karte.",
+        "Эти переводы сделаны ИИ, поэтому возможны ошибки. Названия карт взяты из игры там, где мы их видели, остальные перевел ИИ: берите выделенную карту.",
+        "这些翻译由 AI 完成，可能存在错误。卡牌名称凡已见过的均取自游戏，其余由 AI 翻译：选择高亮的卡牌即可。",
+        "這些翻譯由 AI 完成，可能存在錯誤。卡牌名稱凡已見過的均取自遊戲，其餘由 AI 翻譯：選擇標示的卡牌即可。",
     ],
     // the tray's cards
     ["Game log not found", "Spiel-Log nicht gefunden", "Журнал игры не найден", "未找到游戏日志", "未找到遊戲日誌"],
@@ -230,6 +267,27 @@ mod tests {
         for l in [Lang::De, Lang::Ru, Lang::ZhHans, Lang::ZhHant] {
             assert!(look_up(l, "{}% reach {}k").starts_with("{}% "));
         }
+    }
+
+    #[test]
+    fn every_card_has_its_name_in_every_language() {
+        let names: serde_json::Value = serde_json::from_str(include_str!("../../../data/scan/names.json")).unwrap();
+        for kind in ["potion", "instrument"] {
+            for card in names[kind].as_array().unwrap() {
+                let card = card.as_str().unwrap();
+                for lang in ["de", "ru", "zh-Hans", "zh-Hant"] {
+                    assert!(card_names()[lang].names.contains_key(card), "{lang}: {card}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_logged_move_reads_back() {
+        assert_eq!(logged_move("Xeno-Hormone  →  tanks 2 + 5"), "Xeno-Hormone  →  tanks 2 + 5");
+        assert_eq!(logged_move("Twin Hormone - Pest  →  tank 1"), "Twin Hormone - Pest  →  tank 1");
+        assert_eq!(logged_move("Reroll"), "Reroll");
+        assert_eq!(logged_move("Incubation Sac"), "Incubation Sac");
     }
 
     #[test]

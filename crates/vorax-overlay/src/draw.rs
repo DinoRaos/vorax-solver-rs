@@ -117,7 +117,7 @@ fn marks(advice: &Advice, screen: &ScreenState, reading: &Reading, l: &Layout) -
             plan.pill = Some(Pill { main: t("Reroll").into(), sub, dim: false });
         }
         Best::Card(r) => {
-            let name = screen.hand.get(r.index).cloned().unwrap_or_else(|| tf("Card {}", &[&(r.index + 1)]));
+            let name = screen.hand.get(r.index).map_or_else(|| tf("Card {}", &[&(r.index + 1)]), |n| i18n::card(n).to_string());
             if let Some(&slot) = at.get(r.index) {
                 if let Some(c) = pos.get(slot) {
                     plan.card = Some((*c, CARD_W * l.k, CARD_H * l.k));
