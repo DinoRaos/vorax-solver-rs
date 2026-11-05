@@ -97,6 +97,13 @@ a click (the advised move, the instruments, the tanks). **Raw log** there opens 
 When a card is still flying as the board is read, the overlay looks again a moment later (up to three times),
 and hides its marks rather than leave ones for a board that's gone.
 
+<br clear="right">
+
+**Your runs**, closed in English and opened in German, Simplified Chinese and Russian:
+
+<img src="docs/runs.png" alt="Your runs in English with every run closed: when it was played, its last round and score, how the odds went, its instruments, and the last odds of reaching 840k" width="49%"> <img src="docs/runs-de.png" alt="Your runs in German with the newest run opened: each board's round, the advised move, the odds, and the tanks or instruments" width="49%">
+<img src="docs/runs-zh.png" alt="The same run in Simplified Chinese" width="49%"> <img src="docs/runs-ru.png" alt="The same run in Russian" width="49%">
+
 **Intern Shelley level.** It sets the instrument rerolls the advice counts on while they aren't on screen: a
 potion board doesn't show them, so the overlay carries the count last read on an instrument offer, and before any
 offer this game, the level's.
@@ -151,9 +158,10 @@ far fewer Bosses) the built-in Solver reaches 840k in **65.7%** of 3,000 games, 
 now counts on that start. A board value trained on those odds did no better (66.4% against 67.2% over 1,380 games
 on the same seeds), so the one built in stays.
 
-Real games have done worse than that so far: of 79 recorded games that got to round 10, 38% reached 840k. They span
-every version of the overlay, misreads included, and the advice wasn't always followed, so this isn't a fair measure
-of the Solver, but read the pill's number as on the high side.
+Recorded real games look about the same: of 64 played to the end, 37 (58%) showed 840k or more, and 6 more ended too
+close to the line to tell from their pictures, so somewhere from 58% to 67%. They span several versions of the overlay,
+misreads included, and the advice wasn't always followed, so this is a rough check, not a measure of the Solver. A low
+first number isn't the end either: 12 of the 21 games that opened below 40% got there.
 
 ## How well it reads
 
@@ -161,17 +169,20 @@ Real games at 1080p, every card compared by eye with the picture it was read fro
 
 | Game's language | Games | Potions | Instruments |
 |---|---|---|---|
-| Simplified Chinese | 2 | 71 of 71 | 21 of 21 |
-| Traditional Chinese | 2 | 83 of 83 | 24 of 24 |
-| Russian | 2 | 80 of 83 | 27 of 27 |
-| German | 2 | 78 of 83 | 27 of 27 |
+| English | 14 | 544 of 544 | 156 of 156 |
+| Simplified Chinese | 3 | 115 of 115 | 33 of 33 |
+| Traditional Chinese | 3 | 125 of 125 | 36 of 36 |
+| Russian | 3 | 113 of 116 | 39 of 39 |
+| German | 3 | 122 of 127 | 39 of 39 |
 
-The Russian and German misses are fixed, so those two lines are no fresh test any more. With the fixes, 570 of 571
-cards read right on these games and three earlier ones, the last one caught in the middle of its animation. English
-games went through the same changes with no hand read differently, over 987 recorded boards.
+Of the English games, 4 were played on this version. The other 10 are older recordings, picked evenly, that it read
+again and was partly tuned on. In the other languages the third game of each was played on this version, with no card
+wrong. The misses were all in the first two Russian and German games and are fixed. With the fixes, 570 of 571 cards
+read right on the first two games of each other language and three earlier ones, the last one caught in the middle of
+its animation. English games went through the same changes with no hand read differently, over 987 recorded boards.
 
-The same boards with their pictures changed on the computer (187 from the games above and the earlier ones, 83
-English):
+The same boards with their pictures changed on the computer (187 from the first two games of each other language and
+the earlier ones, 83 English):
 
 | Picture | Cards, other languages | Tank numbers, other languages | Cards, English | Cards, English without OCR | Tank numbers, English |
 |---|---|---|---|---|---|
@@ -201,10 +212,9 @@ Start the overlay with `--frames <a folder>`, play until a board reads wrong, an
 [new issue](https://github.com/DinoRaos/vorax-solver-rs/issues/new): 3 to 5 PNGs are plenty, no zip. Their names
 start with the time they were taken.
 
-Those pictures hold the game's window and nothing else on your screen, with no hidden details in the file. The
-Surgical Preparation screen shows no character name, but look through them first: whatever the game draws over it,
-such as a message from a friend, is in the picture. Anything attached to an issue is public, and may stay reachable
-by its link even after you delete it.
+Those pictures hold the game's window and nothing else on your screen. The Surgical Preparation screen shows no
+character name, but look through them first: whatever the game draws over it, such as a message from a friend, is in
+the picture. Anything attached to an issue is public, and may stay reachable by its link even after you delete it.
 
 The **Raw log** helps too. From v0.3.0 it leaves your home folder out of any path, but lines from older versions can
 hold your Windows user name, so search it for your name before attaching it.
