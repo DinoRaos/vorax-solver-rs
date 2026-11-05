@@ -151,6 +151,10 @@ far fewer Bosses) the built-in Solver reaches 840k in **65.7%** of 3,000 games, 
 now counts on that start. A board value trained on those odds did no better (66.4% against 67.2% over 1,380 games
 on the same seeds), so the one built in stays.
 
+Real games have done worse than that so far: of 79 recorded games that got to round 10, 38% reached 840k. They span
+every version of the overlay, misreads included, and the advice wasn't always followed, so this isn't a fair measure
+of the Solver, but read the pill's number as on the high side.
+
 ## How well it reads
 
 Real games at 1080p, every card compared by eye with the picture it was read from, as they were first read:
