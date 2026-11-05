@@ -15,7 +15,7 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT};
-use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW};
+use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// What the worker tells the window.
@@ -162,8 +162,7 @@ pub fn create(fonts: Fonts, rx: Receiver<ToUi>, to_self: Sender<ToUi>, tx: Sende
             }
         }
         let mut nid = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: WM_TRAY, hIcon: app_icon(instance), ..Default::default() };
-        let tip: Vec<u16> = "Vorax overlay (Ctrl+Alt+V show/hide)".encode_utf16().collect();
-        nid.szTip[..tip.len()].copy_from_slice(&tip);
+        put_tip(&mut nid);
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
         SetTimer(hwnd, TIMER_FOLLOW, 250, None);
         STATE.with(|s| {
@@ -171,6 +170,28 @@ pub fn create(fonts: Fonts, rx: Receiver<ToUi>, to_self: Sender<ToUi>, tx: Sende
         });
         Ok(Waker(Hwnd::of(hwnd)))
     }
+}
+
+/// The steps to add English text recognition.
+pub(super) fn ocr_help(fonts: &Fonts) -> Vec<Row> {
+    vec![
+        Row::Header { title: t("English text recognition").into(), status: t("Card names are read more reliably").into() },
+        Row::Lines(wrap(fonts, t("With the game in English, Windows reads card names best with its English text recognition. Windows Settings → Time & language → Language & region → Add a language → English (United States)."), 8)),
+        Row::Text("".into()),
+        Row::Text(t("Or, in PowerShell as administrator:").into()),
+        Row::Text("Add-WindowsCapability -Online -Name".into()),
+        Row::Text("  Language.OCR~~~en-US~0.0.1.0".into()),
+        Row::Lines(wrap(fonts, t("Never paste a command into PowerShell you don't understand. This one only adds Windows' own English text recognition."), 6)),
+        Row::Text("".into()),
+        Row::Text(t("Then start the overlay again.").into()),
+        Row::Buttons { primary: (MENU_LATER, t("OK").into()), secondary: None },
+    ]
+}
+
+/// The tray icon's tip in the language shown.
+fn put_tip(nid: &mut NOTIFYICONDATAW) {
+    let tip: Vec<u16> = t("Vorax overlay (Ctrl+Alt+V show/hide)").encode_utf16().collect();
+    nid.szTip[..tip.len()].copy_from_slice(&tip);
 }
 
 /// The app's icon (assets/vorax.ico, in the .exe) at the tray's size for this screen; Windows' own without it.
@@ -506,18 +527,7 @@ unsafe fn command(hwnd: HWND, id: u32) {
         MENU_LATER => {}
         MENU_OCR_HELP => {
             with_state(|s| {
-                let rows = vec![
-                    Row::Header { title: t("English text recognition").into(), status: t("Card names are read more reliably").into() },
-                    Row::Lines(wrap(&s.fonts, t("With the game in English, Windows reads card names best with its English text recognition. Windows Settings → Time & language → Language & region → Add a language → English (United States)."), 8)),
-                    Row::Text("".into()),
-                    Row::Text(t("Or, in PowerShell as administrator:").into()),
-                    Row::Text("Add-WindowsCapability -Online -Name".into()),
-                    Row::Text("  Language.OCR~~~en-US~0.0.1.0".into()),
-                    Row::Lines(wrap(&s.fonts, t("Never paste a command into PowerShell you don't understand. This one only adds Windows' own English text recognition."), 6)),
-                    Row::Text("".into()),
-                    Row::Text(t("Then start the overlay again.").into()),
-                    Row::Buttons { primary: (MENU_LATER, t("OK").into()), secondary: None },
-                ];
+                let rows = ocr_help(&s.fonts);
                 super::menu::open(s.hwnd, rows, s.fonts.clone());
             });
         }
@@ -548,6 +558,9 @@ unsafe fn command(hwnd: HWND, id: u32) {
             with_state(|s| {
                 s.settings.language = LANGS[(c - MENU_LANGUAGE) as usize].0;
                 crate::i18n::set(s.settings.language);
+                let mut nid = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: s.hwnd, uID: 1, uFlags: NIF_TIP, ..Default::default() };
+                put_tip(&mut nid);
+                let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid) };
                 let notice = s.settings.language != Lang::En && !s.settings.translation_notice;
                 s.settings.translation_notice |= notice;
                 s.settings.save();

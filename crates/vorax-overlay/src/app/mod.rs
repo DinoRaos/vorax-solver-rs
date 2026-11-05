@@ -42,8 +42,10 @@ pub fn run(args: &[String]) {
     if let Some(i) = args.iter().position(|a| a == "--runs-preview") {
         let Some(out) = args.get(i + 1) else { return };
         let Some(fonts) = crate::draw::Fonts::system() else { return };
+        let lang = crate::arg::<String>(args, "--lang").and_then(|l| crate::i18n::LANGS.iter().position(|x| x.1.eq_ignore_ascii_case(&l) || format!("{:?}", x.0).eq_ignore_ascii_case(&l))).unwrap_or(0);
+        crate::i18n::set(crate::i18n::LANGS[lang].0);
         let log = std::fs::read_to_string(sys::data_dir().join("overlay.log")).unwrap_or_default();
-        let pm = logview::preview(&log, std::rc::Rc::new(fonts), 1.0, 760.0);
+        let pm = logview::preview(&log, std::rc::Rc::new(fonts), 1.5, 760.0, args.iter().any(|a| a == "--collapsed"));
         let mut rgba = pm.data().to_vec();
         for p in rgba.chunks_exact_mut(4) {
             let a = p[3] as f32 / 255.0;
@@ -81,11 +83,17 @@ pub fn run(args: &[String]) {
         ];
         // the menu as it usually is: the game's log on
         let plain = args.iter().any(|a| a == "--plain");
-        let rows = if plain {
+        let ocr_warning = args.iter().any(|a| a == "--ocr-warning");
+        let rows = if plain || ocr_warning {
             let mut head = vec![
                 menu::Row::Header { title: "Vorax overlay".into(), status },
                 menu::Row::Text(t("Game log on: boards are read by themselves").into()),
             ];
+            // an English game on a Windows without English text recognition
+            if ocr_warning {
+                head.push(menu::Row::Warn(tf("Card names read with the {} text reader", &[&"de-DE"])));
+                head.push(menu::Row::Action { id: 0, label: t("Add English text recognition").into(), shortcut: t("reads better").into() });
+            }
             head.extend(rows.into_iter().skip(3));
             head
         } else {
@@ -105,6 +113,8 @@ pub fn run(args: &[String]) {
         } else {
             rows
         };
+        // the steps to add English text recognition
+        let rows = if args.iter().any(|a| a == "--ocr-card") { window::ocr_help(&fonts) } else { rows };
         // the reminder that translations are a machine's
         let rows = if args.iter().any(|a| a == "--notice") {
             let [title, status, line] = i18n::NOTICE;

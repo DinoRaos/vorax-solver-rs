@@ -27,8 +27,23 @@ struct Board {
     advice: String,
     pct: Option<u32>,
     instruments: Vec<String>,
-    tanks: String,
+    tanks: Vec<Tank>,
     score: i64,
+}
+
+/// A tank as the log has it.
+struct Tank {
+    family: String,
+    rarity: String,
+    activity: i64,
+    quantity: i64,
+}
+
+impl Board {
+    /// The tanks on one line, in the language shown.
+    fn tanks_line(&self) -> String {
+        self.tanks.iter().map(|m| format!("{} {} {}×{}", family(&m.family), rarity(&m.rarity), m.activity, m.quantity)).collect::<Vec<_>>().join("  ·  ")
+    }
 }
 
 /// A run: the boards from a game's start to its screen closing.
@@ -55,13 +70,23 @@ impl Run {
     }
 }
 
-fn short(a: &str) -> &str {
+fn family(a: &str) -> &str {
     match a {
-        "boneSentry" => "Bone",
-        "aemberon" => "Aem",
-        "agito" => "Agi",
-        "pest" => "Pest",
+        "boneSentry" => t("Bone"),
+        "aemberon" => t("Aem"),
+        "agito" => t("Agi"),
+        "pest" => t("Pest"),
         x => x,
+    }
+}
+
+fn rarity(r: &str) -> &str {
+    match r {
+        "normal" => t("N"),
+        "magic" => t("M"),
+        "rare" => t("R"),
+        "boss" => t("B"),
+        _ => "?",
     }
 }
 
@@ -110,12 +135,13 @@ fn parse(text: &str) -> Vec<Run> {
             instruments: s["instruments"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
             tanks: tanks
                 .iter()
-                .map(|t| {
-                    let r = t["rarity"].as_str().unwrap_or("?").chars().next().unwrap_or('?').to_ascii_uppercase();
-                    format!("{} {r} {}×{}", short(t["archetype"].as_str().unwrap_or("?")), t["activity"], t["quantity"])
+                .map(|t| Tank {
+                    family: t["archetype"].as_str().unwrap_or("?").to_string(),
+                    rarity: t["rarity"].as_str().unwrap_or("?").to_string(),
+                    activity: t["activity"].as_i64().unwrap_or(0),
+                    quantity: t["quantity"].as_i64().unwrap_or(0),
                 })
-                .collect::<Vec<_>>()
-                .join("  ·  "),
+                .collect(),
             score,
         };
         // a new run: when the round goes back (a new game), or after the screen closed when it opens on a new game
@@ -134,33 +160,31 @@ fn parse(text: &str) -> Vec<Run> {
     runs
 }
 
-/// Local date and time of a log time (seconds since 1970), and the day as a number for "today".
-fn local(at: f64) -> (String, i64) {
+/// Local month (0-11), day of the month and time of a log time (seconds since 1970), and the day as a number for "today".
+fn local(at: f64) -> (usize, u16, String, i64) {
     let ft = (at * 1e7) as u64 + 116_444_736_000_000_000;
     let ft = FILETIME { dwLowDateTime: ft as u32, dwHighDateTime: (ft >> 32) as u32 };
     let (mut utc, mut l) = Default::default();
     unsafe {
         if FileTimeToSystemTime(&ft, &mut utc).is_err() || SystemTimeToTzSpecificLocalTime(None, &utc, &mut l).is_err() {
-            return (String::new(), 0);
+            return (0, 0, String::new(), 0);
         }
     }
     let l: windows::Win32::Foundation::SYSTEMTIME = l;
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let day = l.wYear as i64 * 400 + l.wMonth as i64 * 32 + l.wDay as i64;
-    (format!("{} {} · {:02}:{:02}", MONTHS[(l.wMonth as usize).clamp(1, 12) - 1], l.wDay, l.wHour, l.wMinute), day)
+    ((l.wMonth as usize).clamp(1, 12) - 1, l.wDay, format!("{:02}:{:02}", l.wHour, l.wMinute), day)
 }
 
 fn when(at: f64) -> String {
+    const MONTHS: [&str; 12] = ["Jan {} · {}", "Feb {} · {}", "Mar {} · {}", "Apr {} · {}", "May {} · {}", "Jun {} · {}", "Jul {} · {}", "Aug {} · {}", "Sep {} · {}", "Oct {} · {}", "Nov {} · {}", "Dec {} · {}"];
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-    let (s, day) = local(at);
-    let (_, today) = local(now);
-    let time = s.split(" · ").nth(1).unwrap_or("").to_string();
-    if day == today {
+    let (month, date, time, day) = local(at);
+    if day == local(now).3 {
         tf("Today · {}", &[&time])
-    } else if day == local(now - 86_400.0).1 {
+    } else if day == local(now - 86_400.0).3 {
         tf("Yesterday · {}", &[&time])
     } else {
-        s
+        tf(MONTHS[month], &[&date, &time])
     }
 }
 
@@ -320,7 +344,7 @@ fn render(v: &View) -> Pixmap {
         pm.fill_path(&p, &paint(rgba(GOLD.0, GOLD.1, GOLD.2, 1.0)), FillRule::Winding, Transform::identity(), None);
     }
     text(&mut pm, &v.fonts.bold, t("Your runs"), 16.0 * s, ox + 40.0 * s, oy + 29.0 * s, light, 1.0);
-    let status = format!("{} runs read by the overlay · newest first · click a run for its boards", v.runs.len());
+    let status = tf("Runs read by the overlay: {} · newest first · click a run for its boards", &[&v.runs.len()]);
     text(&mut pm, &v.fonts.regular, &status, 12.0 * s, ox + 40.0 * s, oy + 47.0 * s, dim, 1.0);
     let ((rx, rw), (xx, xw)) = v.buttons();
     for (hit, bx, bw, label) in [(Hit::Raw, rx, rw, t("Raw log")), (Hit::Close, xx, xw, "×")] {
@@ -403,7 +427,7 @@ fn render(v: &View) -> Pixmap {
                 }
                 // the instruments when they changed, else the tanks
                 let prev = j.checked_sub(1).map(|k| &v.runs[i].boards[k].instruments);
-                let detail = if prev != Some(&b.instruments) && !b.instruments.is_empty() { tf("Instruments: {}", &[&b.instruments.iter().map(|n| crate::i18n::card(n)).collect::<Vec<_>>().join(" · ")]) } else { b.tanks.clone() };
+                let detail = if prev != Some(&b.instruments) && !b.instruments.is_empty() { tf("Instruments: {}", &[&b.instruments.iter().map(|n| crate::i18n::card(n)).collect::<Vec<_>>().join(" · ")]) } else { b.tanks_line() };
                 text(&mut list, &v.fonts.regular, &fit(&v.fonts.regular, &detail, 11.5 * s, lw - 190.0 * s), 11.5 * s, 150.0 * s, y0 + 33.0 * s, dim, 1.0);
             }
         }
@@ -540,10 +564,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 }
 
 /// The runs drawn into a picture from a log's text (for checking the look without opening the window).
-pub fn preview(log: &str, fonts: Rc<Fonts>, s: f32, h: f32) -> Pixmap {
+pub fn preview(log: &str, fonts: Rc<Fonts>, s: f32, h: f32, collapsed: bool) -> Pixmap {
     let runs = parse(log);
     let mut open = vec![false; runs.len()];
-    if let Some(o) = open.first_mut() {
+    if let Some(o) = open.first_mut().filter(|_| !collapsed) {
         *o = true;
     }
     render(&View { hwnd: HWND::default(), fonts, s, h, runs, open, scroll: 0.0, hover: None })
