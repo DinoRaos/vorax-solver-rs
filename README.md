@@ -1,5 +1,7 @@
 # Vorax Solver (Rust)
 
+[![Downloads](https://img.shields.io/github/downloads/DinoRaos/vorax-solver-rs/total)](https://github.com/DinoRaos/vorax-solver-rs/releases)
+
 > **Unofficial fan project.** Not affiliated with or endorsed by XD Inc., the developer and publisher of
 > Torchlight: Infinite. Game names and images belong to their owners. Use at your own risk.
 
