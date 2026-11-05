@@ -32,6 +32,10 @@ pub const TITLE_W: usize = 80;
 pub const TITLE_H: usize = 40;
 /// The icons within this of the best are compared further.
 const CLOSE: f64 = 0.12;
+/// One further off joins them when its colours fit this well and theirs don't: a German title on three lines reaches up
+/// to its icon, and took a card 0.13 under one that looks like it (Pure Leech, 0.998 against Compound Leech's 0.96).
+const FAR: f64 = 0.15;
+const FAR_COLOURS: f64 = 0.99;
 /// A title shape fitting this well names its card: on recorded games the right one's fit was 0.89 at the median in
 /// English, and under 0.75 for nine cards in ten in German, Russian and Chinese. This far ahead of the next, it's sure.
 const TITLE_FIT: f64 = 0.85;
@@ -51,6 +55,8 @@ const COLOUR_GAP: f64 = 0.05;
 const SYMBOLS: Rect = Rect::new(-110.0, -40.0, 220.0, 170.0);
 const SYMBOLS_W: f64 = 220.0;
 const SYMBOLS_COVERED: f64 = 45.0;
+/// How far left of a card a long line of its text can run (a Russian Slender-Limb Powder's, with the symbol in it).
+const SYMBOLS_SPILL: f64 = 80.0;
 /// A symbol's pixels are at least this bright against the brightest of its text (the top `SYMBOLS_TOP` of it), which
 /// holds as the game's brightness or a smaller picture dims them.
 const SYMBOLS_V: f64 = 0.3;
@@ -63,6 +69,11 @@ const BLUE_SOME: f64 = 50.0;
 const BLUE_MAX: f64 = 600.0;
 /// The least of the gold or purple symbol that's sure (at least 115 and 14 on the same cards, the other being 0).
 const SYMBOL_MIN: f64 = 40.0;
+/// Where a card's text would go on under a short one, and how much bright there is on a plain Potion Kit (Small): its
+/// gold shows as bright as anything when no white text stands there, as it does on the rare one's longer text (at least
+/// 1900 on the games in other languages against at most 650, on English ones 453 to 2684 against 405 to 1065).
+const KIT_LINES: Rect = Rect::new(-110.0, 45.0, 220.0, 40.0);
+const KIT_PLAIN: f64 = 1100.0;
 
 /// The edges of the area around a card's icon, straightened: the log of their strength, as gamma and brightness scale
 /// it, so they only shift what the correlation ignores.
@@ -303,9 +314,9 @@ struct Symbols {
     aemberon: f64,
 }
 
-fn symbols(img: &Img, c: &CardPos, k: f64, next: Option<&CardPos>) -> Symbols {
+fn symbols(img: &Img, c: &CardPos, k: f64, next: Option<&CardPos>, spill: f64) -> Symbols {
     let shows = next.map_or(SYMBOLS_W, |n| ((n.cx - c.cx) / k).min(SYMBOLS_W) - SYMBOLS_COVERED).max(0.0);
-    let p = patch(img, c.cx, c.cy, c.angle, Rect::new(SYMBOLS.x * k, SYMBOLS.y * k, shows * k, SYMBOLS.h * k), 1.0);
+    let p = patch(img, c.cx, c.cy, c.angle, Rect::new((SYMBOLS.x - spill) * k, SYMBOLS.y * k, (shows + spill) * k, SYMBOLS.h * k), 1.0);
     let mut pixels: Vec<_> = (0..p.height).flat_map(|y| (0..p.width).map(move |x| (x, y))).map(|(x, y)| { let (r, g, b) = p.px(x, y); hsv(r, g, b) }).collect();
     pixels.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
     let top = pixels.get(pixels.len() / SYMBOLS_TOP).map_or(1.0, |p| p.2);
@@ -340,6 +351,17 @@ fn version(s: &Symbols, a: &str, b: &str) -> (bool, bool) {
     (ca >= cb, ca.max(cb) >= SYMBOL_MIN && ca.min(cb) <= ca.max(cb) / 4.0)
 }
 
+/// Whether a Potion Kit (Small) is the plain one rather than the rare one, which look alike: by how little of its text
+/// there is.
+fn plain_kit(img: &Img, c: &CardPos, k: f64, next: Option<&CardPos>) -> bool {
+    let shows = next.map_or(KIT_LINES.w, |n| ((n.cx - c.cx) / k).min(KIT_LINES.w) - SYMBOLS_COVERED).max(0.0);
+    let p = patch(img, c.cx, c.cy, c.angle, Rect::new(KIT_LINES.x * k, KIT_LINES.y * k, shows * k, KIT_LINES.h * k), 1.0);
+    let mut v: Vec<_> = (0..p.height).flat_map(|y| (0..p.width).map(move |x| (x, y))).map(|(x, y)| { let (r, g, b) = p.px(x, y); hsv(r, g, b).2 }).collect();
+    v.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    let top = v.get(v.len() / SYMBOLS_TOP).copied().unwrap_or(1.0);
+    v.iter().filter(|&&x| x >= 0.75 * top).count() as f64 / (k * k) >= KIT_PLAIN
+}
+
 fn base(name: &str) -> &str {
     name.rsplit_once(" - ").map_or(name, |x| x.0)
 }
@@ -351,12 +373,11 @@ fn base(name: &str) -> &str {
 /// languages (German, Russian and Traditional Chinese, Nov 4, 2026, none of them learned from).
 pub fn read_no_text(img: &Img, c: &CardPos, k: f64, phase: &str, next: Option<&CardPos>) -> Option<IconRead> {
     let mut icon = read(img, c, k, phase)?;
-    let top = icon.ranks[0].1;
-    let close = icon.ranks.iter().take_while(|r| r.1 >= top - CLOSE).count();
-    if phase != "potion" || close < 2 {
+    if phase != "potion" {
         return Some(icon);
     }
-    let names: Vec<String> = icon.ranks[..close].iter().map(|r| r.0.clone()).collect();
+    let top = icon.ranks[0].1;
+    let close = icon.ranks.iter().take_while(|r| r.1 >= top - CLOSE).count();
     let titles = title_edges(img, c, k);
     let edge = edges(img, c, k);
     let colours = colour_area(img, c, k);
@@ -366,6 +387,15 @@ pub fn read_no_text(img: &Img, c: &CardPos, k: f64, phase: &str, next: Option<&C
         let (_, x, y) = best(&edge, &t.1);
         colour_maps().get(n).map_or(-1.0, |m| cosine(&colour_map(&colours, x, y), m) as f64)
     };
+    // the candidates, by their place among the ranks
+    let mut at: Vec<usize> = (0..close).collect();
+    if !icon.ranks[..close].iter().any(|r| colour_fit(&r.0) >= FAR_COLOURS) {
+        at.extend((close..icon.ranks.len()).take_while(|&i| icon.ranks[i].1 >= top - FAR).filter(|&i| colour_fit(&icon.ranks[i].0) >= FAR_COLOURS));
+    }
+    if at.len() < 2 {
+        return Some(icon);
+    }
+    let names: Vec<String> = at.iter().map(|&i| icon.ranks[i].0.clone()).collect();
     let by = |fit: &dyn Fn(&str) -> f64| -> Vec<(usize, f64)> {
         let mut v: Vec<(usize, f64)> = names.iter().enumerate().map(|(i, n)| (i, fit(n))).collect();
         v.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
@@ -381,14 +411,26 @@ pub fn read_no_text(img: &Img, c: &CardPos, k: f64, phase: &str, next: Option<&C
         let next_best = coloured.iter().find(|x| base(&names[x.0]) != base(&names[first])).map_or(-1.0, |x| x.1);
         (first, fit >= COLOUR_FIT && fit - next_best >= COLOUR_GAP)
     };
-    if let Some(twin) = (0..close).find(|&i| i != chosen && base(&names[i]) == base(&names[chosen]) && names[i].contains(" - ")) {
-        let (first, clean) = version(&symbols(img, c, k, next), &names[chosen], &names[twin]);
+    // the two small kits share a bag and a colour
+    if titled[0].1 < TITLE_FIT && names[chosen].ends_with("Potion Kit (Small)") {
+        let want = if plain_kit(img, c, k, next) { "Potion Kit (Small)" } else { "Rare Potion Kit (Small)" };
+        if let Some(i) = names.iter().position(|n| n == want) {
+            chosen = i;
+        }
+    }
+    if let Some(twin) = (0..names.len()).find(|&i| i != chosen && base(&names[i]) == base(&names[chosen]) && names[i].contains(" - ")) {
+        let mut seen = symbols(img, c, k, next, 0.0);
+        if seen.bone_sentry == 0.0 && seen.pest == 0.0 {
+            let wide = symbols(img, c, k, next, SYMBOLS_SPILL);
+            (seen.bone_sentry, seen.pest) = (wide.bone_sentry, wide.pest);
+        }
+        let (first, clean) = version(&seen, &names[chosen], &names[twin]);
         if !first {
             chosen = twin;
         }
         sure = sure && clean;
     }
-    let picked = icon.ranks.remove(chosen);
+    let picked = icon.ranks.remove(at[chosen]);
     icon.ranks.insert(0, picked);
     icon.sure = icon.known && sure;
     Some(icon)

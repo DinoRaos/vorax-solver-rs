@@ -313,6 +313,58 @@ fn a_flare_is_no_empty_tank() {
     assert_eq!(tanks[3], None);
 }
 
+/// A Russian game: a long line of text running off the card with the family symbol in it, and the plain small kit, which
+/// looks like the rare one.
+#[test]
+fn cards_told_apart_by_their_text() {
+    let data = scan_data();
+    for (file, first) in [("fixtures/frames/ru-spilled-text.png", "Slender-Limb Powder - Pest"), ("fixtures/frames/ru-small-kit.png", "Potion Kit (Small)")] {
+        let img = decode(&root().join(file));
+        let names = scan(&img, data, false);
+        let (dy, ui) = (names.hand_dy.unwrap_or(0.0), names.ui());
+        let pics = |phase: &str, size: usize, slots: &[usize]| pictures(&img, data, phase, size, slots, dy, ui);
+        assert_eq!(read_icons(&img, names, data, Some(&pics)).state.hand[0], first);
+    }
+}
+
+/// Correcting a picture's colours can spoil a digit (52 read as 122): numbers that multiply as they stand on the picture
+/// beat a repair.
+#[test]
+fn numbers_that_multiply_before_the_correction() {
+    let r = scan(&decode(&root().join("fixtures/frames/ru-corrected-digit.png")), scan_data(), false);
+    assert_eq!(r.state.tanks[2].as_ref().map(|t| (t.activity, t.quantity)), Some((1, 52)));
+}
+
+/// A candle's flame raises the threshold over dim digits (37x108 read as 108): they're there without what's saturated.
+#[test]
+fn numbers_under_a_candle_flame() {
+    let r = scan(&decode(&root().join("fixtures/frames/candle-flame.png")), scan_data(), false);
+    assert_eq!(r.state.tanks[1].as_ref().map(|t| (t.activity, t.quantity)), Some((37, 108)));
+}
+
+/// A picture scaled up to 4K, where a card's edges spread over two pixels each: the cards are still there.
+#[test]
+fn cards_on_a_picture_scaled_up() {
+    let small = decode(&root().join("fixtures/frames/ru-small-kit.png"));
+    let (w, h) = (small.width * 2, small.height * 2);
+    let mut big = vorax_scan::pixels::Img::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (((x as f64 + 0.5) / 2.0 - 0.5).max(0.0), ((y as f64 + 0.5) / 2.0 - 0.5).max(0.0));
+            let (x0, y0) = (fx as usize, fy as usize);
+            let (x1, y1) = ((x0 + 1).min(small.width - 1), (y0 + 1).min(small.height - 1));
+            let (ax, ay) = (fx - x0 as f64, fy - y0 as f64);
+            for k in 0..4 {
+                let at = |xx: usize, yy: usize| small.data[(yy * small.width + xx) * 4 + k] as f64;
+                big.data[(y * w + x) * 4 + k] = ((at(x0, y0) * (1.0 - ax) + at(x1, y0) * ax) * (1.0 - ay) + (at(x0, y1) * (1.0 - ax) + at(x1, y1) * ax) * ay).round() as u8;
+            }
+        }
+    }
+    let r = scan(&big, scan_data(), false);
+    assert!(!r.has(|p| matches!(p, vorax_scan::reading::Problem::Animating)));
+    assert_eq!(r.hand_size, Some(3));
+}
+
 /// With no text reader the kind of pick and the cards come from their icons; a reader that reads nonsense (one for
 /// another alphabet) does no harm.
 #[test]

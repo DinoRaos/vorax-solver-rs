@@ -6,6 +6,8 @@ use indexmap::IndexMap;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TextKind {
     Label,
+    /// a label's text with what's more saturated than it left out: a candle's flame can raise the threshold over dim digits
+    PaleLabel,
     Round,
     Refresh,
 }
@@ -13,12 +15,15 @@ pub enum TextKind {
 impl TextKind {
     pub fn key(self) -> &'static str {
         match self {
-            TextKind::Label => "label",
+            TextKind::Label | TextKind::PaleLabel => "label",
             TextKind::Round => "round",
             TextKind::Refresh => "refresh",
         }
     }
 }
+
+/// The most saturated a label's digits are (a candle's flame is well over it).
+const PALE_MAX: f64 = 0.5;
 
 #[inline]
 fn lum(r: u8, g: u8, b: u8) -> f64 {
@@ -97,6 +102,11 @@ fn test_for(img: &Img, r: &Rect, kind: TextKind) -> Box<dyn Fn(u8, u8, u8) -> bo
         TextKind::Label => {
             let t = 60f64.max(0.7 * otsu(img, r, |r, g, b| !is_red(r, g, b)));
             Box::new(move |r, g, b| !is_red(r, g, b) && lum(r, g, b) > t)
+        }
+        TextKind::PaleLabel => {
+            let pale = |r: u8, g: u8, b: u8| !is_red(r, g, b) && hsv(r, g, b).1 < PALE_MAX;
+            let t = 60f64.max(0.7 * otsu(img, r, pale));
+            Box::new(move |r, g, b| pale(r, g, b) && lum(r, g, b) > t)
         }
     }
 }
@@ -217,7 +227,7 @@ pub fn glyphs(img: &Img, r: &Rect, kind: TextKind) -> Vec<Rect> {
         }
         n
     });
-    if kind == TextKind::Label {
+    if matches!(kind, TextKind::Label | TextKind::PaleLabel) {
         on_the_line(split, typical_h, row_bottom)
     } else {
         split

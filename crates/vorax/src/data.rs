@@ -208,7 +208,8 @@ struct RawInstrumentOffer {
 const EMBEDDED_GAME: &str = include_str!("../../../data/game.json");
 const EMBEDDED_VALUE: &str = include_str!("../../../data/boardValue.json");
 /// What real games do where they differ from `EMBEDDED_GAME`: read off recorded games with the fixed reader (Nov 4,
-/// 2026: 152 starting tanks of 50 games). Card offers matched within chance, so they stay.
+/// 2026: 152 starting tanks of 50 games; 161 tanks once a flare no longer hid some read 53/32/11/4, within chance of
+/// these). Card offers matched within chance, so they stay.
 const REAL_ODDS: &str = include_str!("../../../data/realOdds.json");
 
 impl Data {

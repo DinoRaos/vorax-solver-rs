@@ -114,7 +114,7 @@ pub fn scan_with(captured: &Img, data: &ScanData, pictures: bool, hand_dy: Optio
     let frame = Some(Frame { width: img.width, height: img.height });
     let bare = |p: Problem| Reading { state: empty_state(), fields: Fields::new(), problems: vec![p], frame: frame.clone(), instrument_ranks: None, hand_ranks: None, icons_known: None, hand_pending: None, hand_size: None, ui: None, debug: None, hand_dy: None };
 
-    let present = cards_present(img, &l);
+    let present = cards_present(img, &l, !upstream);
     if present == 1 || present == 2 {
         return bare(Problem::Animating);
     }
@@ -127,7 +127,8 @@ pub fn scan_with(captured: &Img, data: &ScanData, pictures: bool, hand_dy: Optio
         header_only(img, &l, data)
     };
     let g = gray(img);
-    let tanks: Vec<_> = (0..6).map(|i| read_tank(img, &g, &l, i, data, !upstream)).collect();
+    let raw = corrected.then(|| gray(captured));
+    let tanks: Vec<_> = (0..6).map(|i| read_tank(img, &g, raw.as_ref().map(|r| (captured, r.as_slice())), &l, i, data, !upstream)).collect();
     if hand.phase.is_none() && tanks.iter().all(|t| t.monster.is_none()) {
         return bare(Problem::NotFound);
     }
@@ -206,7 +207,7 @@ pub fn scan_with(captured: &Img, data: &ScanData, pictures: bool, hand_dy: Optio
         instrument_ranks: Some(inst.ranks),
         icons_known: Some(inst.known),
         hand_pending: pending.then_some(true),
-        hand_size: pending.then(|| if phase == ScreenPhase::Protocol { 3 } else { fan_size(img, &l) }),
+        hand_size: pending.then(|| if phase == ScreenPhase::Protocol { 3 } else { fan_size(img, &l, !upstream) }),
         hand_ranks: hand.ranks,
         ui: (ui != 1.0).then_some(ui),
         debug: Some(ReadDebug { off: js_round(off * 1000.0) / 1000.0, corrected, tanks: tanks.into_iter().map(|t| t.debug).collect(), ms: None }),

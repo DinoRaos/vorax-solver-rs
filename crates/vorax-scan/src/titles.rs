@@ -218,7 +218,15 @@ pub fn read_best(img: &Img, reading: Reading, data: &ScanData, read_text: &mut d
         t
     };
     let titled = read_titles(img, reading.clone(), data, &mut read, pictures_of);
-    let made_out = |least: usize| PHASES.iter().any(|p| texts.iter().filter(|t| settled(&ranked(data, p, t))).count() >= least);
+    // no hand holds a card twice: one word of a client in another language can settle two ("Xeno-Hormon")
+    let made_out = |least: usize| {
+        PHASES.iter().any(|p| {
+            let mut names: Vec<String> = texts.iter().map(|t| ranked(data, p, t)).filter(|r| settled(r)).map(|r| r[0].0.clone()).collect();
+            names.sort();
+            names.dedup();
+            names.len() >= least
+        })
+    };
     if texts.is_empty() || made_out(TITLES_READ) {
         return titled;
     }

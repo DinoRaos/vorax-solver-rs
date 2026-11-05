@@ -29,18 +29,23 @@ pub fn card_text(img: &Img, c: &CardPos, k: f64, dx: f64, dy: f64) -> Vec<f64> {
 const FACE_MIDDLE: Rect = Rect::new(-100.0, -45.0, 185.0, 175.0);
 const EDGE_STEP: f64 = 25.0;
 const CARD_DETAIL: f64 = 0.07;
+/// The picture's scale at 1080p.
+const DETAIL_K: f64 = 0.75;
 /// The part of a hand of four's first card left of where a hand of three begins, and the detail that shows it's there
 /// (on recorded boards at least 0.22 with one, under 0.06 without).
 const FOUR_LEFT: Rect = Rect::new(-115.0, -45.0, 100.0, 175.0);
 const FOUR_DETAIL: f64 = 0.12;
 
-fn has_card(img: &Img, c: &CardPos, k: f64) -> bool {
-    detail(img, c, k, FACE_MIDDLE) > CARD_DETAIL
+fn has_card(img: &Img, c: &CardPos, k: f64, own: bool) -> bool {
+    detail(img, c, k, FACE_MIDDLE, own) > CARD_DETAIL
 }
 
-/// The share of a card's area that's edges.
-fn detail(img: &Img, c: &CardPos, k: f64, area: Rect) -> f64 {
-    let p = patch(img, c.cx, c.cy, c.angle, Rect::new(area.x * k, area.y * k, area.w * k, area.h * k), 1.0);
+/// The share of a card's area that's edges. `own`: over 1080p, looked at as at 1080p, where a step between neighbouring
+/// pixels is the size it was measured at (a picture scaled up to 4K spreads each over two, under `EDGE_STEP`).
+fn detail(img: &Img, c: &CardPos, k: f64, area: Rect, own: bool) -> f64 {
+    let scale = if own { (k / DETAIL_K).max(1.0) } else { 1.0 };
+    let at = k / scale;
+    let p = patch(img, c.cx, c.cy, c.angle, Rect::new(area.x * at, area.y * at, area.w * at, area.h * at), scale);
     let g = gray(&p);
     let mut edges = 0usize;
     for y in 1..p.height {
@@ -55,16 +60,16 @@ fn detail(img: &Img, c: &CardPos, k: f64, area: Rect) -> f64 {
 }
 
 /// How many of the three hand positions hold a card.
-pub fn cards_present(img: &Img, l: &Layout) -> usize {
-    l.cards.iter().filter(|c| has_card(img, c, l.k)).count()
+pub fn cards_present(img: &Img, l: &Layout, own: bool) -> usize {
+    l.cards.iter().filter(|c| has_card(img, c, l.k, own)).count()
 }
 
 /// 5 when a Potion Kit's fan reaches both far ends, 4 when a card stands left of where a hand of three begins (a
 /// Dissection beside the usual three).
-pub fn fan_size(img: &Img, l: &Layout) -> usize {
-    if has_card(img, &l.hand5[0], l.k) && has_card(img, &l.hand5[4], l.k) {
+pub fn fan_size(img: &Img, l: &Layout, own: bool) -> usize {
+    if has_card(img, &l.hand5[0], l.k, own) && has_card(img, &l.hand5[4], l.k, own) {
         5
-    } else if detail(img, &l.hand4[0], l.k, FOUR_LEFT) > FOUR_DETAIL {
+    } else if detail(img, &l.hand4[0], l.k, FOUR_LEFT, own) > FOUR_DETAIL {
         4
     } else {
         3
@@ -219,7 +224,7 @@ pub fn header_only(img: &Img, l: &Layout, data: &ScanData) -> HandRead {
 pub fn read_hand(img: &Img, l: &Layout, data: &ScanData) -> HandRead {
     let head = header_only(img, l, data);
     let Some(phase) = head.phase.clone() else { return HandRead { ranks: Some(vec![]), ..head } };
-    let size = if phase == "potion" { fan_size(img, l) } else { 3 };
+    let size = if phase == "potion" { fan_size(img, l, false) } else { 3 };
     let read = read_at(img, l, size, &phase, data, None);
     let mut fields = head.fields;
     fields.extend(read.fields);

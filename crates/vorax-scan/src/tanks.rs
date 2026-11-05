@@ -234,7 +234,7 @@ fn numbers_multiply(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData)
 
 /// `own`: this port's fixes, an empty tank's red glow taken for empty, the name's colour taken from its text alone and
 /// a Chinese client's thinner digits.
-pub fn read_tank(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData, own: bool) -> TankRead {
+pub fn read_tank(img: &Img, g: &[f32], raw: Option<(&Img, &[f32])>, l: &Layout, i: usize, data: &ScanData, own: bool) -> TankRead {
     let mut fields = Fields::new();
     let rgb = brightest(img, &l.name_band[i]);
     // Math.max(...rgb) < NAME_MIN, where a NaN (a band off the picture) makes it false
@@ -254,8 +254,18 @@ pub fn read_tank(img: &Img, g: &[f32], l: &Layout, i: usize, data: &ScanData, ow
     let total = read_text(img, g, &l.total_band[i], TextKind::Label, refs);
     let aq = read_text(img, g, &l.aq_band[i], TextKind::Label, refs);
     let mut st = stats(total.as_ref().map(|t| t.text.as_str()), aq.as_ref().map(|t| t.text.as_str()));
-    let thin = if !st.2 && own { by_thin_digits(img, g, l, i) } else { None };
-    let fix = thin.or_else(|| if !st.2 { if let (Some(t), Some(a)) = (&total, &aq) { reconcile(&t.alts, &a.alts) } else { None } } else { None });
+    // numbers that multiply as they stand on the picture, where correcting its colours spoiled a digit, beat any repair
+    let uncorrected = raw.filter(|_| !st.2 && own).and_then(|(img, g)| {
+        let (t, a) = (read_text(img, g, &l.total_band[i], TextKind::Label, refs)?, read_text(img, g, &l.aq_band[i], TextKind::Label, refs)?);
+        stats(Some(&t.text), Some(&a.text)).2.then_some((t.text, a.text))
+    });
+    let pale = if !st.2 && own && uncorrected.is_none() {
+        read_text(img, g, &l.total_band[i], TextKind::PaleLabel, refs).zip(read_text(img, g, &l.aq_band[i], TextKind::PaleLabel, refs)).filter(|(t, a)| stats(Some(&t.text), Some(&a.text)).2).map(|(t, a)| (t.text, a.text))
+    } else {
+        None
+    };
+    let thin = if !st.2 && own && uncorrected.is_none() && pale.is_none() { by_thin_digits(img, g, l, i) } else { None };
+    let fix = uncorrected.or(pale).or(thin).or_else(|| if !st.2 { if let (Some(t), Some(a)) = (&total, &aq) { reconcile(&t.alts, &a.alts) } else { None } } else { None });
     if let Some((t, a)) = &fix {
         st = stats(Some(t), Some(a));
     }
