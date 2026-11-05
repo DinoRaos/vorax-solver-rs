@@ -1,6 +1,6 @@
 {
  "de": {
-  "guessed": ["Hollow Spinal Solution", "Compound Leech Solution", "Fast-Acting Cardiac Stimulant", "Plague Quarter Peat Poultice", "Insect Attractant", "The Holiest Water", "Rousing Salts", "Xenopanacea: Osteotrophy", "Xenopanacea: Brood", "Xenopanacea", "First Rite Holy Water: Confession", "Ritual Holy Water: Flagellation", "Dissection Infusion: Morbid Corpse", "Dissection I: Vermectomy", "Dissection II: Daemonectomy", "Dissection III: Craniotomy", "Dissection Infusion: Intact Skeleton", "Prismatic Liver", "Sloughed Cortex", "Two-Inch Skull Nail", "Lady of the Plague Quarter", "Aberrant Stinger", "Eyelid Speculum", "Beak of the Twice-Born", "Egg-Burdened Butterfly"],
+  "guessed": ["Fast-Acting Cardiac Stimulant", "Plague Quarter Peat Poultice", "Insect Attractant", "The Holiest Water", "Rousing Salts", "Xenopanacea: Osteotrophy", "Xenopanacea: Brood", "Xenopanacea", "First Rite Holy Water: Confession", "Ritual Holy Water: Flagellation", "Dissection Infusion: Morbid Corpse", "Dissection I: Vermectomy", "Dissection II: Daemonectomy", "Dissection III: Craniotomy", "Dissection Infusion: Intact Skeleton", "Sloughed Cortex", "Two-Inch Skull Nail", "Aberrant Stinger", "Eyelid Speculum", "Beak of the Twice-Born", "Egg-Burdened Butterfly"],
   "names": {
    "Probiotic Enzyme Solution": "Probiotische Schimmelpilz-Lösung",
    "Slough Solution": "Häutungshaut-Lösung",
@@ -61,7 +61,7 @@
    "Adherent Metatarsals": "Verwachsener Mittelfußknochen",
    "Contracted Claws": "Kontrahierte Knochenklauen",
    "Aberrant Sprout": "Granulation des Abnormen Wachstums",
-   "Prismatic Liver": "Schillernde Leber",
+   "Prismatic Liver": "Bunte Leber",
    "Clustered Eggs": "Büschelige Insekteneier",
    "Sloughed Cortex": "Abgestoßene Hirnrinde",
    "Sinew Garrote": "Folterschnur aus Bestensehnen",
@@ -72,7 +72,7 @@
    "Two-Inch Skull Nail": "Zwei-Zoll-Schädelnagel",
    "Fouled Scraper": "Schmutziger Knochenschaber",
    "Canine Teeth File": "Hauerzahnfeile",
-   "Lady of the Plague Quarter": "Dame des Seuchenviertels",
+   "Lady of the Plague Quarter": "Madonna des Seuchengebiets",
    "Aberrant Stinger": "Abnormer Stachel",
    "Tanned Leather Restraint": "Patientenfessel aus Gegerbtem Leder",
    "Eyelid Speculum": "Lidsperrer",
@@ -82,7 +82,7 @@
   }
  },
  "ru": {
-  "guessed": ["Compound Revitalizing Pill", "Fast-Acting Cardiac Stimulant", "Plague Quarter Peat Poultice", "Insect Attractant", "The Holiest Water", "Rousing Salts", "Xenopanacea: Osteotrophy", "Xenopanacea: Brood", "Xenopanacea", "First Rite Holy Water: Confession", "Ritual Holy Water: Flagellation", "Dissection Infusion: Morbid Corpse", "Dissection I: Vermectomy", "Dissection II: Daemonectomy", "Dissection III: Craniotomy", "Dissection Infusion: Intact Skeleton", "Hypertrophic Pituitary", "Aberrant Sprout", "Vermicular Spinal Cord", "Black Goat Gut Suture", "Fouled Scraper", "Lady of the Plague Quarter", "Eyelid Speculum", "Beak of the Twice-Born"],
+  "guessed": ["Compound Revitalizing Pill", "Fast-Acting Cardiac Stimulant", "Plague Quarter Peat Poultice", "Insect Attractant", "The Holiest Water", "Rousing Salts", "Xenopanacea: Osteotrophy", "Xenopanacea: Brood", "Xenopanacea", "First Rite Holy Water: Confession", "Ritual Holy Water: Flagellation", "Dissection Infusion: Morbid Corpse", "Dissection I: Vermectomy", "Dissection II: Daemonectomy", "Dissection III: Craniotomy", "Dissection Infusion: Intact Skeleton", "Black Goat Gut Suture", "Fouled Scraper", "Lady of the Plague Quarter", "Eyelid Speculum", "Beak of the Twice-Born"],
   "names": {
    "Probiotic Enzyme Solution": "Раствор пробиотической плесени",
    "Slough Solution": "Раствор для линьки",
@@ -139,15 +139,15 @@
    "Chrysalis Specimen": "Образец куколки",
    "Incubation Sac": "Выводковая камера",
    "Hyperplastic Frontal Lobe": "Наращивание лобной доли",
-   "Hypertrophic Pituitary": "Увеличенный гипофиз",
+   "Hypertrophic Pituitary": "Опухший гипофиз",
    "Adherent Metatarsals": "Сросшиеся кости",
    "Contracted Claws": "Сжатые когти",
-   "Aberrant Sprout": "Аномальный нарост",
+   "Aberrant Sprout": "Злокачественный нарост",
    "Prismatic Liver": "Пестрая печень",
    "Clustered Eggs": "Яйца насекомых",
    "Sloughed Cortex": "Развитая кора мозга",
    "Sinew Garrote": "Веревка из сухожилий животных",
-   "Vermicular Spinal Cord": "Червеобразный спинной мозг",
+   "Vermicular Spinal Cord": "Извивающийся спинной мозг",
    "Rawhide Restraint": "Смирительный ремень из сыромятной кожи",
    "Black Goat Gut Suture": "Нить из кишок черного козла",
    "Pig Iron Bone Saw": "Чугунная пила",
